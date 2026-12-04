@@ -10,28 +10,37 @@ Live: https://bpedrozan-69.github.io/CalPal/
 - Net = Eaten − Burned. Green: a deficit of at least 200 kcal. Amber: within 200 kcal of maintenance, or a surplus.
 - Optional daily weigh-in (kg) in the balance card. Days without one show your last weigh-in with its date. Included in exports.
 - Suggestions learn from your history (frequent and recent items) plus your saved presets.
+- **Log several items at once**: tap "Add another item" in the log sheet. Each row has its own name, kcal and type; they share one time of day and save as separate entries. Turn on "Own time for each item" in the menu to set a time on each row.
+- **Types**: 12 built in. Starred types show first in the log sheet, the rest sit under "More". Make your own type (name, one of 50 drawn icons, a colour) from "New type" in the log sheet or from Types in the menu.
+- **Menu (☰)** opens a side drawer: pages first (Today, Progress), then tools (Share, Back up, Restore, Presets, Types), Appearance (System / Light / Dark) and storage info. A reminder appears if you haven't exported or backed up for 7 days.
+- **Progress** page: last 7, 30 or 90 days. Average eaten, average net, weight change; charts for eaten vs burned, net per day, and weight against the 80–83 kg goal band. Tap or drag a chart to read a day.
 - Share button (top right): send a date range to Gemini as text, or save .txt / .csv.
-- Menu (☰): Share, Back up (JSON), Restore, Presets. A reminder appears if you haven't exported or backed up for 7 days.
-
 - Tap a row to edit it. Swipe a row left to delete it (Undo appears).
 
 ## Design rules (keep these)
 
-Dark-first, on purpose: you log at night and in bed. Do not switch it back to a white theme.
+Dark by default, on purpose: you log at night and in bed. Light mode exists as an option in Appearance; it is not the default.
 
-- Background true black `#000000`, cards `#111315`, hairlines `#24282C`, text `#F2F4F5`, secondary `#8A9199`.
-- Colour carries meaning, nothing else: **green `#34C46A` = deficit** (net number, bar, day dots), **amber `#F2A93B` = near maintenance or surplus**, **red `#FF5A52` = delete / close**.
-- Buttons and selected chips are off-white `#F2F4F5` with dark text, never green.
-- Category icons are hand-drawn SVGs (one stroke weight) with a faint per-category tint. No emoji.
+- Dark: background true black `#000000`, cards `#111315`, hairlines `#24282C`, text `#F2F4F5`, secondary `#8A9199`.
+- Light: background `#F5F6F7`, cards white, buttons near-black `#0E1113` with white text.
+- Colour carries meaning, nothing else: **green = deficit** (net number, bar, day dots), **amber = near maintenance or surplus**, **red = delete / close**. Charts: eaten blue, burned orange.
+- Buttons and selected chips are neutral (off-white in dark, near-black in light), never green.
+- Type icons are hand-drawn SVGs (one stroke weight) with a faint tint of the type's colour. No emoji.
 - Bottom sheets: grab handle, title, red × with no circle, one main button at the bottom.
+- Date chips: weekday on top, number, dot. Same positions on every chip, selected or not. No month or year.
 - Tabular numbers for every kcal and kg figure.
+- No decorative or animated backgrounds.
+
+## iPhone home-screen quirk (iOS 26)
+
+iOS 26 has a bug where a home-screen web app gets a viewport shorter than the screen by the status-bar height, leaving a strip at the bottom that the page cannot paint ([WebKit bug 301994](https://bugs.webkit.org/show_bug.cgi?id=301994)). Cal Pal detects this (screen height minus view height of 90 px or more in portrait), drops the extra bottom padding, and colours the page canvas to match the dock so the strip blends in. The last line of the menu shows "Screen · view · safe top/bottom" numbers for checking it. Remove the workaround once Apple fixes the bug.
 
 ## Files
 
 | File | What it is |
 | --- | --- |
 | `index.html` | The page |
-| `app.js` | All app logic (storage, logging, export, backup) |
+| `app.js` | All app logic (storage, logging, types, progress charts, export, backup) |
 | `styles.css` | Styles |
 | `manifest.json` | Home-screen app settings |
 | `sw.js` | Service worker: offline cache. **Bump `VERSION` (kcal-v1 → kcal-v2…) whenever any file changes.** |
@@ -74,4 +83,4 @@ git add -A && git commit -m "vN: short keywords" && git push
 
 ## Data
 
-One localStorage key, `calpal`, holding a JSON object with a `schema` number. When the shape changes, add a step to `MIGRATIONS` in `app.js`; old data and old backups are upgraded on load. The `exercise` field is reserved for a future exercise log and has no UI yet.
+One localStorage key, `calpal`, holding a JSON object with a `schema` number. When the shape changes, add a step to `MIGRATIONS` in `app.js`; old data and old backups are upgraded on load. Schema 2 (v4) added `types` (built-in and custom) and `settings` (theme, own time per item). The `exercise` field is reserved for a future exercise log and has no UI yet.

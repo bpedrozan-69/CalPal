@@ -3,7 +3,7 @@
 /* Cal Pal: everything lives in one localStorage key. No network, no accounts. */
 
 const STORE_KEY = 'calpal';
-const SCHEMA = 1;
+const SCHEMA = 2;
 const DAY_START_HOUR = 4; // the day ends at 4 AM: 00:00-03:59 belongs to the previous date
 const BACKUP_DAYS = 7;
 const NEAR_MAINTENANCE = 200; // net above -200 kcal counts as "near maintenance" (amber)
@@ -17,7 +17,21 @@ const BUCKETS = [
   { name: 'Night', short: 'Night', hours: '9–12' },
   { name: 'Late Night', short: 'Late Night', hours: '12–4' },
 ];
-const CATEGORIES = ['Meal', 'Snack', 'Dessert', 'Drink', 'Water', 'Alcoholic Beverage'];
+// Built-in types. Starred (pinned) ones show first in the log sheet; the rest sit under "More".
+const DEFAULT_TYPES = [
+  { id: 't-meal', name: 'Meal', icon: 'utensils', color: '#F59E5B', pinned: true },
+  { id: 't-snack', name: 'Snack', icon: 'apple', color: '#E8C547', pinned: true },
+  { id: 't-dessert', name: 'Dessert', icon: 'cupcake', color: '#F07AB0', pinned: true },
+  { id: 't-fruit', name: 'Fruit & veg', icon: 'carrot', color: '#5FC9B8', pinned: true },
+  { id: 't-protein', name: 'Protein', icon: 'drumstick', color: '#C08457', pinned: true },
+  { id: 't-coffee', name: 'Coffee & tea', icon: 'coffee', color: '#B89A7A', pinned: true },
+  { id: 't-drink', name: 'Drink', icon: 'cupStraw', color: '#A48BF5', pinned: true },
+  { id: 't-water', name: 'Water', icon: 'droplet', color: '#4FB6F0', pinned: true },
+  { id: 't-alcohol', name: 'Alcoholic Beverage', icon: 'wine', color: '#D98AE8', pinned: true },
+  { id: 't-fast', name: 'Fast food', icon: 'burger', color: '#E0626A', pinned: false },
+  { id: 't-shake', name: 'Shake & supplement', icon: 'shaker', color: '#8C9BF0', pinned: false },
+  { id: 't-sauce', name: 'Sauce & extras', icon: 'sauce', color: '#9AA3AD', pinned: false },
+];
 const RANGES = [
   { label: 'Today', days: 1 },
   { label: '3d', days: 3 },
@@ -63,6 +77,88 @@ const fmtSigned = (n) => (n > 0 ? '+' : n < 0 ? '−' : '') + fmtInt(Math.abs(n)
 const fmtSignedAscii = (n) => (n > 0 ? '+' : n < 0 ? '-' : '') + fmtInt(Math.abs(n));
 const fmtKg = (n) => (Math.round(n * 10) / 10).toFixed(1);
 
+// Hand-drawn 24px line icons: one grid, one 1.8 stroke, round caps. Static strings only (never user data).
+const ICON_PATHS = {
+  // food & drink (used by types; pick any of these for a custom type)
+  utensils: '<path d="M6 3v6a2 2 0 0 0 4 0V3"/><path d="M8 11v10M8 3v5"/><path d="M18 21V3c-2 1.2-3.2 3.8-3.2 7v3.5H18"/>',
+  apple: '<path d="M12 8.2c-1.6-1.4-5.4-1.6-6.6 1.5-1.3 3.3.2 8.4 2.7 10.4 1.2 1 2.5.9 3.9.2 1.4.7 2.7.8 3.9-.2 2.5-2 4-7.1 2.7-10.4-1.2-3.1-5-2.9-6.6-1.5z"/><path d="M12 8.2C12 6 13 4.2 15 3.5"/>',
+  cupcake: '<path d="M5.5 12.5h13l-1.6 8h-9.8z"/><path d="M5.5 12.5a6.5 6.5 0 0 1 13 0"/><path d="M12 6V3.8"/><path d="M10 16.5v1.5M14 16.5v1.5"/>',
+  carrot: '<path d="M14.5 9.5 4 20l1 .5c3.6-1.2 7.4-3.8 10.4-7.2a2.7 2.7 0 0 0-.9-3.8z"/><path d="M15 9c1-2.2 3-3.5 5.5-3.5M15 9c-.3-2.4.3-4.5 2-6M15 9c2.4.3 4.3 1.6 5 3.6"/><path d="M8.5 15.5l1.5 1.5M11 13l1.5 1.5"/>',
+  drumstick: '<path d="M15.5 3.5a5 5 0 0 1 5 5c0 4-4.5 6.5-8 5.5l-3 3a2 2 0 1 1-2.8 2.8 2 2 0 1 1-2.8-2.8l3-3c-1-3.5 1.5-8 5.5-8z"/>',
+  burger: '<path d="M4 10.5a8 6 0 0 1 16 0z"/><path d="M3.5 14h17"/><path d="M4.5 17h15a2.5 2.5 0 0 1-2.5 2.5H7A2.5 2.5 0 0 1 4.5 17z"/><path d="M9 7.5h.01M12 6.5h.01M15 7.5h.01"/>',
+  coffee: '<path d="M4.5 9h12v6.5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4z"/><path d="M16.5 10.5h1.5a2.5 2.5 0 0 1 0 5h-1.5"/><path d="M8.5 3.5c-.8 1 .8 2 0 3M12.5 3.5c-.8 1 .8 2 0 3"/>',
+  cupStraw: '<path d="M6.5 8h11l-1.3 12.5H7.8z"/><path d="M5.5 8h13"/><path d="M12.5 8l1.8-5h3.2"/>',
+  droplet: '<path d="M12 3.2s6.2 6.6 6.2 11.1a6.2 6.2 0 0 1-12.4 0C5.8 9.8 12 3.2 12 3.2z"/><path d="M9.2 14.6a2.8 2.8 0 0 0 2.8 2.8"/>',
+  wine: '<path d="M7.5 3h9v4.5a4.5 4.5 0 0 1-9 0z"/><path d="M7.7 6.5h8.6"/><path d="M12 12v8.5M8.5 20.8h7"/>',
+  shaker: '<path d="M8 7h8l-.8 13.5H8.8z"/><path d="M7.5 7V4.5h9V7"/><path d="M8.4 12h7.2"/>',
+  sauce: '<path d="M10 3h4v3l2 2.5V20a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V8.5L10 6z"/><path d="M8 12.5h8"/>',
+  pizza: '<path d="M12 21 3.5 6a14 14 0 0 1 17 0z"/><path d="M5.3 9a11 11 0 0 1 13.4 0"/><path d="M11 11h.01M13.5 14h.01M10.5 16h.01"/>',
+  bread: '<path d="M6 20V11a4 4 0 0 1-1.5-3c0-2.5 3.4-4 7.5-4s7.5 1.5 7.5 4a4 4 0 0 1-1.5 3v9z"/>',
+  cheese: '<path d="M3.5 18.5V11l14-6.5 3 6.5v8z"/><path d="M3.5 11h17"/><circle cx="9" cy="15" r="1.4"/><circle cx="15" cy="16" r="1"/>',
+  fish: '<path d="M3 12c3-4.5 9-6 13.5-2L21 7v10l-4.5-3C12 18 6 16.5 3 12z"/><path d="M7.5 11.5h.01"/>',
+  bowl: '<path d="M3.5 11h17a8.5 8.5 0 0 1-17 0z"/><path d="M8 20.5h8"/><path d="M9 7.5c-.8-1 .8-2 0-3M13 8c-.8-1 .8-2 0-3"/>',
+  noodles: '<path d="M3.5 12h17a8.5 8.5 0 0 1-17 0z"/><path d="M14 3 9.5 12M19 4l-7 8"/>',
+  salad: '<path d="M3.5 12h17a8.5 8.5 0 0 1-17 0z"/><path d="M7 12c-.5-3 1.5-5 4-4.5M11.5 12c0-3.5 3-5.5 6-4M15 12a3 3 0 0 1 4-2.5"/>',
+  sandwich: '<path d="M3.5 10 12 4.5l8.5 5.5z"/><path d="M3.5 10v3h17v-3"/><path d="M3.5 13l2 2 2-2 2 2 2-2 2 2 2-2 2 2 2-2"/><path d="M3.5 17h17v2.5h-17z"/>',
+  taco: '<path d="M3 17a9 9 0 0 1 18 0z"/><path d="M6 14c1-.8 2-.8 3 0s2 .8 3 0 2-.8 3 0 2 .8 3 0"/>',
+  cookie: '<circle cx="12" cy="12" r="8.5"/><path d="M9 9h.01M14.5 8.5h.01M8.5 14h.01M13 13.5h.01M15.5 16h.01"/>',
+  iceCream: '<path d="M7.5 11 12 21l4.5-10"/><path d="M7 11a5 5 0 1 1 10 0z"/>',
+  donut: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3"/><path d="M7 7.5l1 1M16 7l-1 1.2M17 15.5l-1-.7M8 16.5l.8-1"/>',
+  candy: '<circle cx="12" cy="12" r="4"/><path d="M8.5 10 4 7.5v9L8.5 14M15.5 10 20 7.5v9L15.5 14"/>',
+  chocolate: '<rect x="6" y="3" width="12" height="18" rx="1.5"/><path d="M6 9h12M6 15h12M12 3v18"/>',
+  popcorn: '<path d="M6 10h12l-1.5 11h-9z"/><path d="M10 10l.5 11M14 10l-.5 11"/><path d="M6 10a2.5 2.5 0 0 1 2-4.5A3 3 0 0 1 13 4a2.5 2.5 0 0 1 4.5 2A2.3 2.3 0 0 1 18 10"/>',
+  chips: '<path d="M6 3.5h12l-1 4 1 4-1 4 1 5H6l1-5-1-4 1-4z"/><path d="M10 10.5h4"/>',
+  beer: '<path d="M5.5 7.5h10V20a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1z"/><path d="M15.5 10h2a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-2"/><path d="M5.5 7.5a2.5 2.5 0 0 1 2.5-4 3 3 0 0 1 5 0 2.5 2.5 0 0 1 2.5 4"/><path d="M9 11v6M12 11v6"/>',
+  cocktail: '<path d="M4 4h16l-8 8.5z"/><path d="M12 12.5V20.5M8.5 20.8h7"/><path d="M15.5 4 18 1.5"/>',
+  bottle: '<path d="M10 2.5h4v4l1.5 2.5V20a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1V9L10 6.5z"/><path d="M8.5 12.5h7v4h-7"/>',
+  can: '<path d="M7 5h10v15a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1z"/><path d="M8 3h8l1 2H7z"/><path d="M7 9h10M7 17h10"/>',
+  tea: '<path d="M4.5 10h12v4.5a5 5 0 0 1-5 5h-2a5 5 0 0 1-5-5z"/><path d="M16.5 11.5h1a2.5 2.5 0 0 1 0 5h-1"/><path d="M10.5 10V5.5l2.5 1.5"/><rect x="11" y="6" width="3" height="3" rx=".5"/>',
+  milk: '<path d="M8 8.5 10 4.5h4l2 4V20a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1z"/><path d="M10 2.5h4v2h-4z"/><path d="M8 12.5h8"/>',
+  juice: '<rect x="6" y="7" width="10" height="14" rx="1"/><path d="M6 7l2-3h6l2 3"/><path d="M13.5 4 15 1.5h3"/><circle cx="11" cy="14" r="2.5"/>',
+  banana: '<path d="M4 13c3 5 11 6 15.5-1.5.3-.6 0-1-.6-.8C14.5 12.5 9 12 5.5 8.5 4 10 3.5 11.8 4 13z"/><path d="M19 10.5l.8-2.5"/>',
+  cherry: '<circle cx="7.5" cy="16.5" r="3.5"/><circle cx="16.5" cy="17.5" r="3"/><path d="M7.5 13c1-4 4-7 9-9.5M16.5 14.5c-.5-4-1-7.5 0-11"/>',
+  grapes: '<circle cx="9" cy="10" r="2.2"/><circle cx="14" cy="10" r="2.2"/><circle cx="11.5" cy="14" r="2.2"/><circle cx="7" cy="14.2" r="2"/><circle cx="16" cy="14.2" r="2"/><circle cx="11.5" cy="18.3" r="2"/><path d="M11.5 7.5V3.5l3-1"/>',
+  lemon: '<path d="M5 13.5a7 6 -35 1 0 13-6.5c.8-1 .6-2.5-.8-3s-2.3.4-2.7 1.2A7 6 -35 0 0 5 13.5z"/><path d="M4.5 13c-1.5.5-2 2-1 3.2"/>',
+  avocado: '<path d="M12 3c-3 0-4.5 3-5 6-.5 2.5-2 4-2 6.5a7 7 0 0 0 14 0c0-2.5-1.5-4-2-6.5-.5-3-2-6-5-6z"/><circle cx="12" cy="15.5" r="2.8"/>',
+  egg: '<path d="M12 3c3.6 0 6.5 6 6.5 10.5a6.5 6.5 0 0 1-13 0C5.5 9 8.4 3 12 3z"/><circle cx="12" cy="14" r="2.5"/>',
+  steak: '<path d="M6.5 5.5C10 3 18 3.5 20 8c1.8 4-1 8.5-5 10.5-3.8 2-9.5 2-11-1.5-1.2-2.8 1.5-4 1-6.5-.4-2 .2-3.8 1.5-5z"/><path d="M14 9.5a2 2 0 1 1-.01 0"/>',
+  soup: '<path d="M3.5 11h17a8.5 8.5 0 0 1-17 0z"/><path d="M15 11l5-7"/><path d="M7 7.5c-.8-1 .8-2 0-3"/>',
+  pill: '<rect x="3" y="8.5" width="18" height="7" rx="3.5" transform="rotate(-45 12 12)"/><path d="m9.5 9.5 5 5"/>',
+  leaf: '<path d="M5 19c0-8 5-13.5 15-14.5-.5 10-6 15-14 15"/><path d="M5 19c3-4 6-6.5 9-8"/>',
+  flame: '<path d="M12 21a6.5 6.5 0 0 0 6.5-6.5c0-4-3.5-6-4-10.5-2.5 1.5-4 4-4 6.5-1-.6-1.6-1.6-1.8-2.7C7 9.5 5.5 12 5.5 14.5A6.5 6.5 0 0 0 12 21z"/>',
+  star: '<path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.8z"/>',
+  heart: '<path d="M12 20s-8-4.7-8-10.5A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 8 2.5C20 15.3 12 20 12 20z"/>',
+  moon: '<path d="M19.5 14.5A8 8 0 1 1 9.5 4.5a6.5 6.5 0 0 0 10 10z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>',
+  // UI
+  close: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  chevDown: '<path d="M6 9l6 6 6-6"/>',
+  chevRight: '<path d="M9 6l6 6-6 6"/>',
+  today: '<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8 14.5h3"/>',
+  chart: '<path d="M4 20.5h16"/><path d="M6.5 17v-5M11 17V7M15.5 17v-8M20 17V4.5" stroke-width="2.2"/>',
+  share: '<path d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/>',
+  backup: '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M4.5 17v2a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5v-2"/>',
+  restore: '<path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M4.5 17v2a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5v-2"/>',
+  bookmark: '<path d="M6.5 3.5h11v17l-5.5-4-5.5 4z"/>',
+  shapes: '<circle cx="7.5" cy="7.5" r="3.5"/><path d="M13.5 4h6.5v6.5h-6.5z"/><path d="M7.5 13.5 11.5 20.5h-8z"/><circle cx="17" cy="17" r="3.5"/>',
+  palette: '<path d="M12 3.5a8.5 8.5 0 0 0 0 17c1.2 0 1.8-.8 1.8-1.7 0-1.3-1.3-1.6-1.3-2.8 0-1 .8-1.5 1.8-1.5h2.2a4 4 0 0 0 4-4c0-3.9-3.8-7-8.5-7z"/><path d="M7.5 11h.01M9.5 7.5h.01M14 7h.01M17 10h.01"/>',
+  layers: '<path d="m12 3.5 8.5 4.5-8.5 4.5-8.5-4.5z"/><path d="m3.5 12 8.5 4.5 8.5-4.5M3.5 16l8.5 4.5 8.5-4.5"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+};
+// Icons a custom type can use (everything above the UI block).
+const TYPE_ICONS = Object.keys(ICON_PATHS).slice(0, Object.keys(ICON_PATHS).indexOf('close'));
+// Type colours: faint tile tint so the list scans by colour. No green: green means deficit.
+const TYPE_COLORS = ['#F59E5B', '#E8C547', '#F07AB0', '#A48BF5', '#4FB6F0', '#E0626A', '#C08457', '#5FC9B8', '#8C9BF0', '#D98AE8', '#9AA3AD', '#E6A15A'];
+
+function icon(name, size = 20) {
+  const s = document.createElement('span');
+  s.className = 'ico';
+  s.setAttribute('aria-hidden', 'true');
+  s.innerHTML = `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON_PATHS[name] || ICON_PATHS.utensils}</svg>`;
+  return s;
+}
+
 /* ---------- Storage + migrations ---------- */
 
 function freshState() {
@@ -73,6 +169,8 @@ function freshState() {
     weights: {},
     exercise: {}, // reserved: { "YYYY-MM-DD": [{ type, minutes, kcal }] } — no UI yet
     presets: DEFAULT_PRESETS.map((p) => ({ ...p })),
+    types: DEFAULT_TYPES.map((t) => ({ ...t })),
+    settings: { theme: 'system', multiTime: false },
     meta: { createdAt: Date.now(), lastBackupAt: 0, lastExportAt: 0 },
   };
 }
@@ -89,6 +187,18 @@ const MIGRATIONS = {
     presets: Array.isArray(s.presets) ? s.presets : DEFAULT_PRESETS.map((p) => ({ ...p })),
     meta: { createdAt: Date.now(), lastBackupAt: 0, lastExportAt: 0, ...(s.meta || {}) },
   }),
+  // v2 (Cal Pal v4): editable types + settings. Any category already used becomes a type.
+  2: (s) => {
+    const types = DEFAULT_TYPES.map((t) => ({ ...t }));
+    const known = new Set(types.map((t) => t.name));
+    for (const e of s.entries) {
+      if (e.category && !known.has(e.category)) {
+        known.add(e.category);
+        types.push({ id: uid(), name: e.category, icon: 'utensils', color: '#9AA3AD', pinned: false, custom: true });
+      }
+    }
+    return { ...s, schema: 2, types, settings: { theme: 'system', multiTime: false } };
+  },
 };
 
 function migrate(raw) {
@@ -99,6 +209,8 @@ function migrate(raw) {
   while (v < SCHEMA) { v += 1; s = MIGRATIONS[v](s); }
   s.entries = s.entries.filter((e) => e && /^\d{4}-\d{2}-\d{2}$/.test(e.date) && Number.isFinite(+e.calories))
     .map((e) => ({ ...e, id: e.id || uid(), calories: Math.round(+e.calories), name: String(e.name || '') }));
+  s.settings = { theme: 'system', multiTime: false, ...(s.settings || {}) };
+  if (!Array.isArray(s.types) || !s.types.length) s.types = DEFAULT_TYPES.map((t) => ({ ...t }));
   return s;
 }
 
@@ -124,11 +236,12 @@ function save() {
   }
 }
 
-const uid = () => (crypto.randomUUID ? crypto.randomUUID() : `id-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+function uid() { return crypto.randomUUID ? crypto.randomUUID() : `id-${Date.now()}-${Math.random().toString(36).slice(2)}`; }
 
 let state = load();
 let selected = logicalToday();
 let shownToday = selected;
+let page = 'today';
 
 /* ---------- DOM helpers ---------- */
 
@@ -151,30 +264,25 @@ const eatenOn = (iso) => entriesFor(iso).reduce((a, e) => a + e.calories, 0);
 const hasData = (iso) => state.entries.some((e) => e.date === iso) || iso in state.dailyBurned || iso in state.weights;
 
 // Green only means a real deficit; amber means near maintenance or a surplus.
+// Green only means a real deficit; amber means near maintenance or a surplus.
 function netClass(net) { return net <= -NEAR_MAINTENANCE ? 'good' : 'warn'; }
 const GOAL_LOW = 80;
 const GOAL_HIGH = 83;
-// Hand-drawn 24px line icons: one grid, one 1.8 stroke, round caps. Static strings only (never user data).
-const ICON_PATHS = {
-  Meal: '<path d="M6 3v6a2 2 0 0 0 4 0V3"/><path d="M8 11v10"/><path d="M8 3v5"/><path d="M18 21V3c-2 1.2-3.2 3.8-3.2 7v3.5H18"/>',
-  Snack: '<path d="M12 8.2c-1.6-1.4-5.4-1.6-6.6 1.5-1.3 3.3.2 8.4 2.7 10.4 1.2 1 2.5.9 3.9.2 1.4.7 2.7.8 3.9-.2 2.5-2 4-7.1 2.7-10.4-1.2-3.1-5-2.9-6.6-1.5z"/><path d="M12 8.2C12 6 13 4.2 15 3.5"/>',
-  Dessert: '<path d="M5.5 12.5h13l-1.6 8h-9.8z"/><path d="M5.5 12.5a6.5 6.5 0 0 1 13 0"/><path d="M12 6V3.8"/><path d="M10 16.5v1.5M14 16.5v1.5"/>',
-  Drink: '<path d="M6.5 8h11l-1.3 12.5H7.8z"/><path d="M5.5 8h13"/><path d="M12.5 8l1.8-5h3.2"/>',
-  Water: '<path d="M12 3.2s6.2 6.6 6.2 11.1a6.2 6.2 0 0 1-12.4 0C5.8 9.8 12 3.2 12 3.2z"/><path d="M9.2 14.6a2.8 2.8 0 0 0 2.8 2.8"/>',
-  'Alcoholic Beverage': '<path d="M7.5 3h9v4.5a4.5 4.5 0 0 1-9 0z"/><path d="M7.7 6.5h8.6"/><path d="M12 12v8.5M8.5 20.8h7"/>',
-  close: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
-  chevDown: '<path d="M6 9l6 6 6-6"/>',
-};
-// Faint per-category tint so the list can be scanned by colour (no green: green means deficit).
-const CAT_TINT = {
-  Meal: '#F59E5B', Snack: '#E8C547', Dessert: '#F07AB0', Drink: '#A48BF5', Water: '#4FB6F0', 'Alcoholic Beverage': '#E0626A',
-};
-function icon(name, size = 20) {
-  const s = document.createElement('span');
-  s.className = 'ico';
-  s.setAttribute('aria-hidden', 'true');
-  s.innerHTML = `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON_PATHS[name] || ''}</svg>`;
-  return s;
+
+/* ---------- Types ---------- */
+
+const typeByName = (name) => state.types.find((t) => t.name === name)
+  || { name, icon: 'utensils', color: '#9AA3AD' };
+function typeTile(name, cls = 'row-ico', size = 20) {
+  const t = typeByName(name);
+  return el('span', { class: cls, style: `--tint:${t.color}` }, icon(t.icon, size));
+}
+
+// Fill every [data-icon] placeholder in the static HTML.
+function paintIcons(root = document) {
+  root.querySelectorAll('[data-icon]').forEach((n) => {
+    n.replaceChildren(icon(n.dataset.icon, Number(n.dataset.size) || 20));
+  });
 }
 
 // Most recent weigh-in on or before a date (weight is per day, but the last one carries forward).
@@ -183,13 +291,25 @@ function lastWeight(iso) {
   return d ? { date: d, kg: state.weights[d] } : null;
 }
 
-/* ---------- Render: header, feed, dock ---------- */
+/* ---------- Render ---------- */
 
 function render() {
   const today = logicalToday();
+  const onToday = page === 'today';
+  $('todayPage').hidden = !onToday;
+  $('progressPage').hidden = onToday;
+  $('dock').hidden = !onToday;
+  document.querySelectorAll('.page-link').forEach((b) => b.setAttribute('aria-current', b.dataset.page === page ? 'page' : 'false'));
+
+  if (!onToday) {
+    $('dayTitle').textContent = 'Progress';
+    renderProgress();
+    renderBanner();
+    return;
+  }
+
   const eaten = eatenOn(selected);
   const burned = state.dailyBurned[selected];
-
   const diff = daysBetween(selected, today);
   $('dayTitle').textContent = diff === 0 ? 'Today' : diff === 1 ? 'Yesterday' : fmtDay(selected, { weekday: 'long' });
   $('daySub').textContent = fmtDay(selected, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
@@ -242,7 +362,7 @@ function renderWeight() {
   }
 }
 
-function renderFeed(flashId) {
+function renderFeed(flashIds = []) {
   const feed = $('feed');
   feed.replaceChildren();
   const list = entriesFor(selected);
@@ -260,13 +380,13 @@ function renderFeed(flashId) {
       el('h3', {}, el('span', {}, b.name), el('span', { class: 'tnum' }, `${fmtInt(sum)} kcal`)),
       el('div', { class: 'group-list' }, items.map((e) => {
         const row = el('button', { class: 'row', type: 'button', 'data-id': e.id, 'aria-label': `${e.name}, ${e.calories} kcal. Swipe left to delete.` },
-          el('span', { class: 'row-ico', style: `--tint:${CAT_TINT[e.category] || '#8A9199'}` }, icon(e.category)),
+          typeTile(e.category),
           el('span', { class: 'row-text' },
             el('span', { class: 'row-name' }, e.name),
             el('span', { class: 'row-cat' }, e.category)),
           el('span', { class: 'row-kcal' }, fmtInt(e.calories)));
         attachSwipe(row, () => openLog(e), () => deleteEntry(e.id));
-        return el('div', { class: 'row-wrap' + (e.id === flashId ? ' flash' : '') }, row);
+        return el('div', { class: 'row-wrap' + (flashIds.includes(e.id) ? ' flash' : '') }, row);
       })),
     ));
   }
@@ -313,20 +433,20 @@ function dayDot(iso) {
   return has || iso in state.weights || b != null ? 'has' : '';
 }
 
+// Every chip has the same three slots: weekday, number, dot. Nothing moves when one is selected.
 function renderStrip() {
   const today = logicalToday();
   const strip = $('dateStrip');
   strip.replaceChildren();
-  // 21 days ending today; if an older date is selected, start from it instead
   const span = Math.max(21, daysBetween(selected, today) + 1);
   for (let i = span - 1; i >= 0; i--) {
     const iso = addDays(today, -i);
     const d = dateOf(iso);
     strip.append(el('button', {
       class: 'day' + (iso === selected ? ' sel' : '') + (iso === today ? ' today' : ''),
-      type: 'button', 'aria-label': fmtLong(iso), 'aria-pressed': iso === selected ? 'true' : 'false',
+      type: 'button', 'aria-label': fmtLong(iso) + (iso === today ? ' (today)' : ''), 'aria-pressed': iso === selected ? 'true' : 'false',
       onclick: () => selectDate(iso),
-    }, iso === today ? null : el('small', {}, d.toLocaleDateString('en-US', { weekday: 'short' })),
+    }, el('small', {}, d.toLocaleDateString('en-US', { weekday: 'short' })),
        el('b', {}, String(d.getDate())), el('i', { class: dayDot(iso) })));
   }
   const sel = strip.querySelector('.sel');
@@ -340,6 +460,13 @@ function selectDate(iso) {
   if (!iso || iso > logicalToday()) return;
   selected = iso;
   render();
+}
+
+function goPage(p) {
+  page = p;
+  closeSheet();
+  render();
+  $(p === 'today' ? 'todayPage' : 'progressPage').scrollTop = 0;
 }
 
 /* ---------- Backup reminder + persistent storage ---------- */
@@ -362,32 +489,40 @@ async function askPersist() {
 
 async function storageInfo() {
   const p = navigator.storage && navigator.storage.persisted ? await navigator.storage.persisted().catch(() => null) : null;
-  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   const last = Math.max(state.meta.lastBackupAt || 0, state.meta.lastExportAt || 0);
   const parts = [
     p === true ? 'Storage: persistent.' : p === false ? 'Storage: not persistent yet.' : 'Storage: unknown.',
-    standalone ? 'Running from home screen.' : 'Tip: add to Home Screen so iOS keeps your data.',
+    isStandalone() ? 'Running from home screen.' : 'Tip: add to Home Screen so iOS keeps your data.',
     last ? `Last backup/export: ${new Date(last).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}.` : 'No backup yet.',
     `${state.entries.length} entries.`,
   ];
   if (window.caches) {
-    const v = (await caches.keys().catch(() => [])).filter((k) => k.startsWith('kcal-v')).sort().pop();
+    const v = (await caches.keys().catch(() => [])).filter((k) => k.startsWith('kcal-v')).sort((a, b) => parseInt(a.slice(6), 10) - parseInt(b.slice(6), 10)).pop();
     if (v) parts.push(`App version: ${v}.`);
   }
+  const vp = viewportInfo();
+  parts.push(`Screen ${vp.screen} · view ${vp.view} · safe ${vp.top}/${vp.bottom}${vp.short ? ' · short-view fix on' : ''}.`);
   $('storageInfo').textContent = parts.join(' ');
 }
 
-/* ---------- Sheets ---------- */
+/* ---------- Sheets (a small stack, so "New type" can open on top of Log) ---------- */
 
-let openSheetEl = null;
-function openSheet(id) {
-  closeSheet();
-  openSheetEl = $(id);
-  openSheetEl.hidden = false;
+let sheetStack = [];
+const topSheet = () => sheetStack[sheetStack.length - 1] || null;
+function openSheet(id, { stack = false } = {}) {
+  if (!stack) closeSheet(true);
+  else if (topSheet()) topSheet().hidden = true;
+  const s = $(id);
+  s.hidden = false;
+  sheetStack.push(s);
 }
-function closeSheet() {
-  if (openSheetEl) openSheetEl.hidden = true;
-  openSheetEl = null;
+function closeSheet(all = false) {
+  if (all) { sheetStack.forEach((s) => { s.hidden = true; }); sheetStack = []; }
+  else {
+    const s = sheetStack.pop();
+    if (s) s.hidden = true;
+    if (topSheet()) topSheet().hidden = false;
+  }
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
 }
 document.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) closeSheet(); });
@@ -404,10 +539,24 @@ if (window.visualViewport) {
   vv.addEventListener('scroll', onVV);
 }
 
-/* ---------- Log form ---------- */
+/* ---------- Drawer ---------- */
+
+function openDrawer() {
+  $('restoreConfirm').hidden = true;
+  $('multiTimeToggle').checked = !!state.settings.multiTime;
+  renderThemeSeg();
+  storageInfo();
+  openSheet('drawer');
+}
+$('menuBtn').addEventListener('click', openDrawer);
+document.querySelectorAll('.page-link').forEach((b) => b.addEventListener('click', () => goPage(b.dataset.page)));
+$('bannerBackup').addEventListener('click', () => doBackup());
+$('multiTimeToggle').addEventListener('change', (e) => { state.settings.multiTime = e.target.checked; save(); });
+
+/* ---------- Log form: one or more items, saved as separate entries ---------- */
 
 let editing = null; // entry being edited, or null
-let form = { tod: null, cat: null };
+let form = null;     // { tod, items: [{ name, kcal, cat, tod, preset }], active, showAllTypes }
 
 function radioGroup(container, items, current, onPick) {
   container.replaceChildren(...items.map((it) => el('button', {
@@ -416,14 +565,98 @@ function radioGroup(container, items, current, onPick) {
   }, it.label)));
 }
 
+const activeItem = () => form.items[form.active];
+const multiTime = () => !!state.settings.multiTime && !editing;
+
 function renderTod() {
-  radioGroup($('todPills'), BUCKETS.map((b) => ({ value: b.name, label: [b.short, el('small', {}, b.hours)] })), form.tod,
-    (v) => { form.tod = v; renderTod(); });
+  const cur = multiTime() ? activeItem().tod : form.tod;
+  $('todLabel').textContent = multiTime() && form.items.length > 1 ? `When · item ${form.active + 1}` : 'When';
+  radioGroup($('todPills'), BUCKETS.map((b) => ({ value: b.name, label: [b.short, el('small', {}, b.hours)] })), cur, (v) => {
+    if (multiTime()) activeItem().tod = v; else form.tod = v;
+    renderTod();
+  });
 }
+
 function renderCats() {
-  radioGroup($('catChips'), CATEGORIES.map((c) => ({ value: c, label: [Object.assign(icon(c, 18), { style: `--tint:${CAT_TINT[c]}` }), c], cls: 'chip cat' })), form.cat,
-    (v) => { form.cat = v; renderCats(); });
+  const cur = activeItem().cat;
+  const pinned = state.types.filter((t) => t.pinned);
+  const rest = state.types.filter((t) => !t.pinned);
+  // Keep a chosen "More" type visible even when the list is folded.
+  const shown = form.showAllTypes ? state.types : [...pinned, ...rest.filter((t) => t.name === cur)];
+  const items = shown.map((t) => ({ value: t.name, label: [typeTile(t.name, 'ico-tint', 18), t.name], cls: 'chip cat' }));
+  radioGroup($('catChips'), items, cur, (v) => {
+    activeItem().cat = v;
+    $('logError').hidden = true;
+    renderCats();
+    renderItems(false);
+  });
+  const fold = icon('chevDown', 14);
+  fold.classList.add('fold');
+  if (form.showAllTypes) fold.classList.add('open');
+  if (rest.length) {
+    $('catChips').append(el('button', { type: 'button', class: 'chip ghost-chip', onclick: () => { form.showAllTypes = !form.showAllTypes; renderCats(); } },
+      form.showAllTypes ? 'Less' : `More (${rest.length})`, fold));
+  }
+  $('catChips').append(el('button', { type: 'button', class: 'chip ghost-chip', onclick: () => openTypeEditor(true) }, icon('plus', 16), 'New type'));
 }
+
+function itemRow(it, i) {
+  const active = i === form.active;
+  const name = el('input', { class: 'field item-name', type: 'text', placeholder: i === 0 ? 'e.g. 2 eggs + toast' : 'Next item', maxlength: '120', enterkeyhint: 'next', value: it.name, 'aria-label': `Item ${i + 1} name` });
+  const kcal = el('input', { class: 'field item-kcal', type: 'text', inputmode: 'numeric', pattern: '[0-9]*', placeholder: 'kcal', maxlength: '5', enterkeyhint: 'done', value: it.kcal, 'aria-label': `Item ${i + 1} kcal` });
+  name.addEventListener('focus', () => setActive(i));
+  kcal.addEventListener('focus', () => setActive(i));
+  name.addEventListener('input', () => { it.name = name.value; renderSuggestions(); });
+  name.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); kcal.focus(); } });
+  kcal.addEventListener('input', () => { kcal.value = kcal.value.replace(/\D/g, '').slice(0, 5); it.kcal = kcal.value; });
+  kcal.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); kcal.blur(); } });
+  const tile = it.cat ? typeTile(it.cat, 'row-ico small', 18) : el('span', { class: 'row-ico small empty-tile' }, icon('shapes', 18));
+  const kids = [
+    el('button', { type: 'button', class: 'item-type', 'aria-label': `Item ${i + 1} type: ${it.cat || 'not set'}`, onclick: () => setActive(i) }, tile),
+    name, kcal,
+  ];
+  if (form.items.length > 1) {
+    kids.push(el('button', { type: 'button', class: 'item-del', 'aria-label': `Remove item ${i + 1}`, onclick: () => removeItem(i) }, icon('close', 16)));
+  }
+  return el('div', { class: 'item' + (active ? ' active' : ''), 'data-i': String(i) }, ...kids);
+}
+
+function renderItems(focus = false) {
+  const list = $('itemList');
+  list.replaceChildren(...form.items.map(itemRow));
+  $('addItemBtn').hidden = !!editing;
+  const n = form.items.length;
+  $('saveEntryBtn').textContent = editing ? 'Save' : n > 1 ? `Add ${n} entries` : 'Add Entry';
+  $('presetToggle').checked = !!activeItem().preset;
+  if (focus) list.querySelector(`.item[data-i="${form.active}"] .item-name`).focus();
+}
+
+function setActive(i) {
+  if (form.active === i) return;
+  form.active = i;
+  list$().forEach((n) => n.classList.toggle('active', Number(n.dataset.i) === i));
+  $('presetToggle').checked = !!activeItem().preset;
+  renderCats();
+  renderTod();
+  renderSuggestions();
+}
+const list$ = () => [...$('itemList').querySelectorAll('.item')];
+
+function addItem() {
+  const prev = activeItem();
+  form.items.push({ name: '', kcal: '', cat: null, tod: prev.tod || form.tod, preset: false });
+  form.active = form.items.length - 1;
+  renderItems(true);
+  renderCats(); renderTod(); renderSuggestions();
+}
+function removeItem(i) {
+  form.items.splice(i, 1);
+  form.active = Math.min(form.active, form.items.length - 1);
+  renderItems();
+  renderCats(); renderTod(); renderSuggestions();
+}
+$('addItemBtn').addEventListener('click', addItem);
+$('presetToggle').addEventListener('change', (e) => { activeItem().preset = e.target.checked; });
 
 const norm = (s) => s.trim().toLowerCase().replace(/\s+/g, ' ');
 
@@ -463,16 +696,16 @@ function suggestions(query) {
 }
 
 function renderSuggestions() {
-  const list = suggestions($('nameInput').value);
+  const list = suggestions(activeItem().name || '');
   $('suggestions').replaceChildren(...list.map((s) => el('button', {
     type: 'button', class: 'chip' + (s.preset ? ' preset' : ''),
     onclick: () => {
-      $('nameInput').value = s.name;
-      $('kcalInput').value = String(s.calories);
-      form.cat = CATEGORIES.includes(s.category) ? s.category : form.cat;
-      renderCats();
-      renderSuggestions();
+      const it = activeItem();
+      it.name = s.name;
+      it.kcal = String(s.calories);
+      if (state.types.some((t) => t.name === s.category)) it.cat = s.category;
       $('logError').hidden = true;
+      renderItems(); renderCats(); renderSuggestions();
     },
   }, s.name, ' ', el('span', { class: 'tnum' }, fmtInt(s.calories)))));
   $('suggestions').scrollLeft = 0;
@@ -481,62 +714,75 @@ function renderSuggestions() {
 function openLog(entry = null) {
   editing = entry;
   const nowBucket = bucketForHour(new Date().getHours());
-  form = { tod: entry ? entry.timeOfDay : nowBucket, cat: entry ? entry.category : null };
+  form = {
+    tod: entry ? entry.timeOfDay : nowBucket,
+    items: [entry
+      ? { name: entry.name, kcal: String(entry.calories), cat: entry.category, tod: entry.timeOfDay, preset: state.presets.some((p) => norm(p.name) === norm(entry.name)) }
+      : { name: '', kcal: '', cat: null, tod: nowBucket, preset: false }],
+    active: 0,
+    showAllTypes: false,
+  };
   $('logTitle').textContent = entry ? 'Edit entry' : `Log · ${daysBetween(selected, logicalToday()) === 0 ? 'Today' : fmtDay(selected, { month: 'short', day: 'numeric' })}`;
-  $('saveEntryBtn').textContent = entry ? 'Save' : 'Add Entry';
   $('deleteEntryBtn').hidden = !entry;
-  $('nameInput').value = entry ? entry.name : '';
-  $('kcalInput').value = entry ? String(entry.calories) : '';
-  $('presetToggle').checked = entry ? state.presets.some((p) => norm(p.name) === norm(entry.name)) : false;
   $('logError').hidden = true;
-  renderTod(); renderCats(); renderSuggestions();
+  renderTod(); renderItems(); renderCats(); renderSuggestions();
   openSheet('logSheet');
   $('logForm').scrollTop = 0;
 }
 
-function logError(msg) { const e = $('logError'); e.textContent = msg; e.hidden = false; }
-
-$('nameInput').addEventListener('input', renderSuggestions);
-$('nameInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('kcalInput').focus(); } });
-$('kcalInput').addEventListener('input', (e) => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 5); });
-$('kcalInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } });
+function logError(msg, i) {
+  const e = $('logError'); e.textContent = msg; e.hidden = false;
+  if (i != null && i !== form.active) setActive(i);
+}
 
 $('logForm').addEventListener('submit', (e) => {
   e.preventDefault();
-  const name = $('nameInput').value.trim().replace(/\s+/g, ' ');
-  const kcalTxt = $('kcalInput').value.trim();
-  if (!name) return logError('Add a name.');
-  if (kcalTxt === '') return logError('Add calories (0 is fine).');
-  if (!form.cat) return logError('Pick a category.');
-  if (!form.tod) return logError('Pick a time of day.');
-  const calories = parseInt(kcalTxt, 10);
-
-  let id;
-  if (editing) {
-    Object.assign(editing, { name, calories, category: form.cat, timeOfDay: form.tod });
-    id = editing.id;
-  } else {
-    id = uid();
-    state.entries.push({ id, date: selected, timeOfDay: form.tod, name, category: form.cat, calories, createdAt: Date.now() });
+  // Drop completely empty extra rows instead of complaining about them.
+  if (form.items.length > 1) {
+    form.items = form.items.filter((it, i) => i === 0 || it.name.trim() || it.kcal !== '');
+    form.active = Math.min(form.active, form.items.length - 1);
   }
-  const key = norm(name);
-  const pi = state.presets.findIndex((p) => norm(p.name) === key);
-  if ($('presetToggle').checked) {
-    const p = { name, category: form.cat, calories };
-    if (pi >= 0) state.presets[pi] = p; else state.presets.push(p);
-  } else if (pi >= 0 && editing) {
-    state.presets.splice(pi, 1);
+  const many = form.items.length > 1;
+  for (let i = 0; i < form.items.length; i++) {
+    const it = form.items[i];
+    const label = many ? `Item ${i + 1}: ` : '';
+    const say = (t) => logError(many ? label + t : t[0].toUpperCase() + t.slice(1), i);
+    if (!it.name.trim()) return say('add a name.');
+    if (it.kcal === '') return say('add calories (0 is fine).');
+    if (!it.cat) return say('pick a type.');
   }
+  const ids = [];
+  const now = Date.now();
+  form.items.forEach((it, i) => {
+    const name = it.name.trim().replace(/\s+/g, ' ');
+    const calories = parseInt(it.kcal, 10);
+    const tod = multiTime() ? it.tod : form.tod;
+    if (editing) {
+      Object.assign(editing, { name, calories, category: it.cat, timeOfDay: tod });
+      ids.push(editing.id);
+    } else {
+      const id = uid();
+      ids.push(id);
+      state.entries.push({ id, date: selected, timeOfDay: tod, name, category: it.cat, calories, createdAt: now + i });
+    }
+    const pi = state.presets.findIndex((p) => norm(p.name) === norm(name));
+    if (it.preset) {
+      const p = { name, category: it.cat, calories };
+      if (pi >= 0) state.presets[pi] = p; else state.presets.push(p);
+    } else if (pi >= 0 && editing) {
+      state.presets.splice(pi, 1);
+    }
+  });
   save();
-  closeSheet();
+  closeSheet(true);
   render();
-  renderFeed(id);
-  const row = document.querySelector(`.row[data-id="${id}"]`);
+  renderFeed(ids);
+  const row = document.querySelector(`.row[data-id="${ids[0]}"]`);
   if (row) row.scrollIntoView({ block: 'nearest' });
-  if (state.entries.length === 1) askPersist();
+  if (state.entries.length === ids.length) askPersist();
 });
 
-$('deleteEntryBtn').addEventListener('click', () => { const id = editing && editing.id; closeSheet(); if (id) deleteEntry(id); });
+$('deleteEntryBtn').addEventListener('click', () => { const id = editing && editing.id; closeSheet(true); if (id) deleteEntry(id); });
 
 /* ---------- Delete with Undo ---------- */
 
@@ -620,15 +866,7 @@ function clearNum() {
 }
 $('numClear').addEventListener('click', clearNum);
 
-/* ---------- Menu, presets ---------- */
-
-$('menuBtn').addEventListener('click', () => {
-  $('restoreConfirm').hidden = true;
-  $('presetCount').textContent = String(state.presets.length);
-  storageInfo();
-  openSheet('menuSheet');
-});
-$('bannerBackup').addEventListener('click', () => doBackup());
+/* ---------- Presets ---------- */
 
 $('openPresets').addEventListener('click', () => { renderPresets(); openSheet('presetSheet'); });
 function renderPresets() {
@@ -643,6 +881,263 @@ function renderPresets() {
     } }, icon('close', 18)))));
   if (!state.presets.length) ul.append(el('li', { class: 'muted' }, 'No presets.'));
 }
+
+/* ---------- Types sheet + new type editor ---------- */
+
+function renderTypes() {
+  const ul = $('typeList');
+  ul.replaceChildren(...state.types.map((t, i) => el('li', {},
+    typeTile(t.name),
+    el('span', { class: 'type-name' }, t.name, t.custom ? el('small', {}, 'Custom') : null),
+    el('button', {
+      type: 'button', class: 'pin' + (t.pinned ? ' on' : ''), 'aria-pressed': t.pinned ? 'true' : 'false',
+      'aria-label': `${t.pinned ? 'Unstar' : 'Star'} ${t.name}`,
+      onclick: () => { t.pinned = !t.pinned; save(); renderTypes(); },
+    }, icon('star', 20)),
+    t.custom ? el('button', {
+      type: 'button', class: 'row-del', 'aria-label': `Delete type ${t.name}`,
+      onclick: () => {
+        const [gone] = state.types.splice(i, 1);
+        save(); renderTypes();
+        toast(`Deleted type “${gone.name}”`, 'Undo', () => { state.types.splice(i, 0, gone); save(); renderTypes(); });
+      },
+    }, icon('close', 18)) : el('span', { class: 'row-del-spacer' }),
+  )));
+}
+$('openTypes').addEventListener('click', () => { renderTypes(); openSheet('typeSheet'); });
+$('newTypeBtn').addEventListener('click', () => openTypeEditor(true));
+
+let typeDraft = null;
+let typeFromLog = false;
+function openTypeEditor(stack) {
+  typeFromLog = topSheet() === $('logSheet');
+  typeDraft = { name: '', icon: 'utensils', color: TYPE_COLORS[state.types.length % TYPE_COLORS.length] };
+  $('typeName').value = '';
+  $('typeError').hidden = true;
+  renderTypeEditor();
+  openSheet('typeEditSheet', { stack });
+}
+function renderTypeEditor() {
+  const tile = $('typePreviewTile');
+  tile.style.setProperty('--tint', typeDraft.color);
+  tile.replaceChildren(icon(typeDraft.icon, 24));
+  radioGroup($('colorPick'), TYPE_COLORS.map((c) => ({ value: c, label: el('span', { class: 'swatch', style: `background:${c}` }), cls: 'swatch-btn' })),
+    typeDraft.color, (v) => { typeDraft.color = v; renderTypeEditor(); });
+  $('colorPick').querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-label', `Colour ${i + 1}`));
+  radioGroup($('iconPick'), TYPE_ICONS.map((n) => ({ value: n, label: icon(n, 22), cls: 'icon-btn-pick' })),
+    typeDraft.icon, (v) => { typeDraft.icon = v; renderTypeEditor(); });
+  $('iconPick').querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-label', TYPE_ICONS[i]));
+  $('iconPick').style.setProperty('--tint', typeDraft.color);
+}
+$('typeForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const name = $('typeName').value.trim().replace(/\s+/g, ' ');
+  const err = (m) => { $('typeError').textContent = m; $('typeError').hidden = false; };
+  if (!name) return err('Give it a name.');
+  if (state.types.some((t) => norm(t.name) === norm(name))) return err('That type already exists.');
+  state.types.push({ id: uid(), name, icon: typeDraft.icon, color: typeDraft.color, pinned: true, custom: true });
+  save();
+  closeSheet();
+  if (typeFromLog && form) { activeItem().cat = name; renderCats(); renderItems(); }
+  if (topSheet() === $('typeSheet')) renderTypes();
+  toast(`Added type “${name}”`);
+});
+
+/* ---------- Progress page ---------- */
+
+let progDays = 7;
+const svgNS = 'http://www.w3.org/2000/svg';
+function svg(tag, attrs = {}) {
+  const n = document.createElementNS(svgNS, tag);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  return n;
+}
+
+function progressData(days) {
+  const end = logicalToday();
+  const out = [];
+  for (let i = days - 1; i >= 0; i--) {
+    const date = addDays(end, -i);
+    const items = entriesFor(date);
+    const eaten = items.length ? items.reduce((s, e) => s + e.calories, 0) : null;
+    const burned = state.dailyBurned[date] ?? null;
+    out.push({ date, eaten, burned, net: eaten != null && burned != null ? eaten - burned : null, weight: state.weights[date] ?? null });
+  }
+  return out;
+}
+
+function renderProgress() {
+  const data = progressData(progDays);
+  $('daySub').textContent = `${fmtDay(data[0].date, { month: 'short', day: 'numeric' })} – ${fmtDay(data[data.length - 1].date, { month: 'short', day: 'numeric' })}`;
+  radioGroup($('progRange'), [7, 30, 90].map((d) => ({ value: d, label: `${d} days` })), progDays, (v) => { progDays = v; renderProgress(); });
+
+  const avg = (arr) => (arr.length ? Math.round(arr.reduce((s, x) => s + x, 0) / arr.length) : null);
+  const eatenDays = data.filter((d) => d.eaten != null);
+  const netDays = data.filter((d) => d.net != null);
+  const w = data.filter((d) => d.weight != null);
+  const aNet = avg(netDays.map((d) => d.net));
+  const wChange = w.length > 1 ? w[w.length - 1].weight - w[0].weight : null;
+  const tile = (label, value, cls = '', sub = '') => el('div', { class: 'stat' },
+    el('div', { class: 'label' }, label), el('div', { class: 'stat-val ' + cls }, value), el('div', { class: 'stat-sub' }, sub));
+  $('progStats').replaceChildren(
+    tile('Avg eaten', eatenDays.length ? fmtInt(avg(eatenDays.map((d) => d.eaten))) : '–', '', `${eatenDays.length} of ${progDays} days logged`),
+    tile('Avg net', aNet != null ? fmtSigned(aNet) : '–', aNet != null ? netClass(aNet) : 'muted', `${netDays.length} days with burn`),
+    tile('Weight', w.length ? `${fmtKg(w[w.length - 1].weight)}` : '–', '', wChange != null ? `${wChange > 0 ? '+' : wChange < 0 ? '−' : ''}${fmtKg(Math.abs(wChange))} kg in range` : 'kg'),
+  );
+
+  drawEnergy(data);
+  drawNet(data);
+  drawWeight(data);
+}
+
+// Shared frame: x positions per day, a tap/drag readout, recessive gridlines.
+function chartFrame(host, data, h, yMin, yMax, ticks, fmtTick) {
+  host.replaceChildren();
+  const W = Math.max(260, host.clientWidth || 320);
+  const padL = 40; const padR = 6; const padT = 8; const padB = 18;
+  const s = svg('svg', { viewBox: `0 0 ${W} ${h}`, width: W, height: h, role: 'img' });
+  const iw = W - padL - padR; const ih = h - padT - padB;
+  const step = iw / data.length;
+  const x = (i) => padL + step * i + step / 2;
+  const y = (v) => padT + ih - ((v - yMin) / (yMax - yMin || 1)) * ih;
+  for (const t of ticks) {
+    s.append(svg('line', { x1: padL, x2: W - padR, y1: y(t), y2: y(t), class: 'grid' }));
+    const tx = svg('text', { x: padL - 6, y: y(t) + 3.5, class: 'tick', 'text-anchor': 'end' });
+    tx.textContent = fmtTick(t);
+    s.append(tx);
+  }
+  // first / last date labels only
+  const lab = (i, anchor) => {
+    const t = svg('text', { x: x(i), y: h - 4, class: 'tick', 'text-anchor': anchor });
+    t.textContent = fmtDay(data[i].date, { month: 'short', day: 'numeric' });
+    s.append(t);
+  };
+  lab(0, 'start'); lab(data.length - 1, 'end');
+  const cross = svg('line', { y1: padT, y2: padT + ih, class: 'cross', visibility: 'hidden' });
+  s.append(cross);
+  host.append(s);
+  return { s, W, h, x, y, step, padL, padT, ih, cross };
+}
+
+function attachReadout(f, data, out, text) {
+  const pick = (ev) => {
+    const r = f.s.getBoundingClientRect();
+    const px = ((ev.clientX - r.left) / r.width) * f.W;
+    const i = Math.max(0, Math.min(data.length - 1, Math.floor((px - f.padL) / f.step)));
+    f.cross.setAttribute('x1', f.x(i)); f.cross.setAttribute('x2', f.x(i));
+    f.cross.setAttribute('visibility', 'visible');
+    out.textContent = text(data[i]);
+  };
+  f.s.addEventListener('pointerdown', pick);
+  f.s.addEventListener('pointermove', (ev) => { if (ev.buttons || ev.pointerType !== 'mouse') pick(ev); });
+}
+
+function niceMax(v) { const m = Math.pow(10, Math.floor(Math.log10(v || 1))); return Math.ceil(v / m) * m; }
+const dayLabel = (d) => fmtDay(d.date, { weekday: 'short', month: 'short', day: 'numeric' });
+
+function drawEnergy(data) {
+  const host = $('chartEnergy');
+  const max = niceMax(Math.max(1000, ...data.map((d) => Math.max(d.eaten || 0, d.burned || 0))));
+  const f = chartFrame(host, data, 150, 0, max, [0, max / 2, max], (t) => (t >= 1000 ? `${t / 1000}k` : t));
+  const bw = Math.max(2, Math.min(14, f.step - 2));
+  data.forEach((d, i) => {
+    if (d.eaten == null) return;
+    const top = f.y(d.eaten); const base = f.y(0);
+    f.s.append(svg('rect', { x: f.x(i) - bw / 2, y: top, width: bw, height: Math.max(1, base - top), rx: Math.min(3, bw / 2), class: 'bar-eaten' }));
+  });
+  // Burned as a line (steps through days that have it)
+  const pts = data.map((d, i) => (d.burned != null ? `${f.x(i)},${f.y(d.burned)}` : null));
+  let seg = [];
+  const flush = () => { if (seg.length > 1) f.s.append(svg('polyline', { points: seg.join(' '), class: 'line-burned' })); seg = []; };
+  pts.forEach((p) => { if (p) seg.push(p); else flush(); });
+  flush();
+  data.forEach((d, i) => { if (d.burned != null && progDays <= 30) f.s.append(svg('circle', { cx: f.x(i), cy: f.y(d.burned), r: 3, class: 'dot-burned' })); });
+  f.s.append(f.cross);
+  $('readEnergy').textContent = 'Tap the chart for a day’s numbers.';
+  attachReadout(f, data, $('readEnergy'), (d) => `${dayLabel(d)}: eaten ${d.eaten != null ? fmtInt(d.eaten) : '–'} · burned ${d.burned != null ? fmtInt(d.burned) : '–'} kcal`);
+}
+
+function drawNet(data) {
+  const host = $('chartNet');
+  const vals = data.map((d) => d.net).filter((v) => v != null);
+  const lim = niceMax(Math.max(500, ...vals.map((v) => Math.abs(v))));
+  const f = chartFrame(host, data, 130, -lim, lim, [-lim, 0, lim], (t) => (t === 0 ? '0' : `${t > 0 ? '+' : '−'}${Math.abs(t) >= 1000 ? `${Math.abs(t) / 1000}k` : Math.abs(t)}`));
+  f.s.querySelectorAll('line.grid')[1].setAttribute('class', 'grid zero');
+  const bw = Math.max(2, Math.min(14, f.step - 2));
+  data.forEach((d, i) => {
+    if (d.net == null) return;
+    const y0 = f.y(0); const y1 = f.y(d.net);
+    f.s.append(svg('rect', { x: f.x(i) - bw / 2, y: Math.min(y0, y1), width: bw, height: Math.max(1, Math.abs(y1 - y0)), rx: Math.min(3, bw / 2), class: 'bar-' + netClass(d.net) }));
+  });
+  f.s.append(f.cross);
+  $('readNet').textContent = vals.length ? 'Below the line is a deficit.' : 'Add Burned on a few days to see your net.';
+  attachReadout(f, data, $('readNet'), (d) => `${dayLabel(d)}: net ${d.net != null ? `${fmtSigned(d.net)} kcal` : 'not available'}`);
+}
+
+function drawWeight(data) {
+  const host = $('chartWeight');
+  const pts = data.map((d, i) => ({ i, v: d.weight })).filter((p) => p.v != null);
+  const all = [...pts.map((p) => p.v), GOAL_LOW, GOAL_HIGH];
+  const lo = Math.floor(Math.min(...all) - 1); const hi = Math.ceil(Math.max(...all) + 1);
+  const f = chartFrame(host, data, 140, lo, hi, [lo, Math.round((lo + hi) / 2), hi], (t) => `${t}`);
+  // Goal band first, under the line
+  f.s.insertBefore(svg('rect', { x: f.padL, y: f.y(GOAL_HIGH), width: f.W - f.padL - 6, height: f.y(GOAL_LOW) - f.y(GOAL_HIGH), class: 'goal-band' }), f.s.firstChild);
+  if (pts.length > 1) f.s.append(svg('polyline', { points: pts.map((p) => `${f.x(p.i)},${f.y(p.v)}`).join(' '), class: 'line-weight' }));
+  pts.forEach((p) => f.s.append(svg('circle', { cx: f.x(p.i), cy: f.y(p.v), r: 4, class: 'dot-weight' })));
+  f.s.append(f.cross);
+  $('readWeight').textContent = pts.length ? 'Shaded band is your 80–83 kg goal.' : 'Weigh in from the Today page to see a trend.';
+  attachReadout(f, data, $('readWeight'), (d) => `${dayLabel(d)}: ${d.weight != null ? `${fmtKg(d.weight)} kg` : 'no weigh-in'}`);
+}
+window.addEventListener('resize', () => { if (page === 'progress') renderProgress(); });
+
+/* ---------- Appearance ---------- */
+
+function resolvedTheme() {
+  const pref = state.settings.theme || 'system';
+  if (pref !== 'system') return pref;
+  return matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+}
+function applyTheme() {
+  const t = resolvedTheme();
+  document.documentElement.setAttribute('data-theme', t);
+  $('themeColor').setAttribute('content', t === 'dark' ? '#000000' : '#F5F6F7');
+  $('statusBarStyle').setAttribute('content', t === 'dark' ? 'black-translucent' : 'default');
+  if (page === 'progress') renderProgress();
+}
+function renderThemeSeg() {
+  radioGroup($('themeSeg'), [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => ({ value: v, label: l })),
+    state.settings.theme || 'system', (v) => {
+      const before = resolvedTheme();
+      state.settings.theme = v; save(); applyTheme(); renderThemeSeg();
+      if (isStandalone() && before !== resolvedTheme()) toast('Reopen Cal Pal to update the status bar too.');
+    });
+}
+matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if ((state.settings.theme || 'system') === 'system') applyTheme(); });
+
+/* ---------- iOS short-viewport fix ----------
+   Some iOS 26 builds give home-screen apps a viewport that is short by the status-bar height
+   (WebKit bug 301994), which leaves a black band under the app. When we detect that, the page
+   already ends above the home indicator, so the extra bottom safe-area padding is dropped. */
+
+function isStandalone() { return navigator.standalone === true || matchMedia('(display-mode: standalone)').matches; }
+function viewportInfo() {
+  const probe = $('safeProbe');
+  const cs = getComputedStyle(probe);
+  const top = Math.round(parseFloat(cs.paddingTop) || 0);
+  const bottom = Math.round(parseFloat(cs.paddingBottom) || 0);
+  const portrait = window.innerHeight > window.innerWidth;
+  const scr = portrait ? Math.max(screen.height, screen.width) : Math.min(screen.height, screen.width);
+  const gap = scr - window.innerHeight;
+  const short = isStandalone() && portrait && gap >= 90; // normal: 0 (translucent) or one status bar (default)
+  return { screen: scr, view: window.innerHeight, top, bottom, gap, short };
+}
+function fixViewport() {
+  const vp = viewportInfo();
+  document.documentElement.classList.toggle('short-vp', vp.short);
+  document.documentElement.classList.toggle('standalone', isStandalone());
+}
+window.addEventListener('resize', fixViewport);
+window.addEventListener('orientationchange', fixViewport);
 
 /* ---------- Files: share on phones, download elsewhere ---------- */
 
@@ -676,7 +1171,7 @@ async function doBackup() {
   if (!ok) state.meta.lastBackupAt = prev;
   save(); render();
   if (ok) toast('Backup saved');
-  if (openSheetEl === $('menuSheet')) storageInfo();
+  if (topSheet() === $('drawer')) storageInfo();
 }
 $('backupBtn').addEventListener('click', doBackup);
 
@@ -703,7 +1198,7 @@ $('restoreGo').addEventListener('click', () => {
   state.meta.lastBackupAt = Date.now(); // it just came from a backup file
   pendingRestore = null;
   save();
-  closeSheet();
+  closeSheet(true);
   selected = logicalToday();
   render();
   toast(`Restored ${state.entries.length} entries`);
@@ -892,8 +1387,8 @@ if ('serviceWorker' in navigator) {
 
 /* ---------- Go ---------- */
 
-// iOS home-screen apps report navigator.standalone; mirror it as a class so the CSS can add headroom.
-if (navigator.standalone === true || matchMedia('(display-mode: standalone)').matches) document.documentElement.classList.add('standalone');
-
+paintIcons();
+fixViewport();
+applyTheme();
 if (state.entries.length) askPersist();
 render();

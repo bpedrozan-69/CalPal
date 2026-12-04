@@ -1,15 +1,27 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="color-scheme" content="dark">
-  <meta name="theme-color" content="#000000">
+  <meta name="color-scheme" content="dark light">
+  <meta id="themeColor" name="theme-color" content="#000000">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta id="statusBarStyle" name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Cal Pal">
   <title>Cal Pal</title>
+  <script>
+    // Pick the theme before anything paints (System / Light / Dark from the menu).
+    (function () {
+      var pref = 'system';
+      try { pref = (JSON.parse(localStorage.getItem('calpal') || '{}').settings || {}).theme || 'system'; } catch (e) {}
+      var dark = pref === 'dark' || (pref === 'system' && !(window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches));
+      document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+      document.getElementById('themeColor').setAttribute('content', dark ? '#000000' : '#F5F6F7');
+      // iOS reads this when the home-screen app launches: white text on black for dark, dark text for light.
+      document.getElementById('statusBarStyle').setAttribute('content', dark ? 'black-translucent' : 'default');
+    })();
+  </script>
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" type="image/png" href="./icons/icon-192.png">
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
@@ -19,23 +31,22 @@
   <div class="app">
     <header class="top">
       <div class="title-row">
-        <button id="menuBtn" class="icon-btn" type="button" aria-label="Menu">
-          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-        </button>
+        <button id="menuBtn" class="icon-btn" type="button" aria-label="Open menu" data-icon="menu"></button>
         <div class="title">
           <h1 id="dayTitle">Today</h1>
           <div id="daySub" class="sub"></div>
         </div>
-        <button id="shareBtn" class="icon-btn" type="button" aria-label="Share with Gemini">
-          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </button>
+        <button id="shareBtn" class="icon-btn" type="button" aria-label="Share with Gemini" data-icon="share"></button>
       </div>
 
       <div id="backupBanner" class="banner" hidden>
         <span>No backup in 7+ days</span>
         <button id="bannerBackup" type="button" class="link-btn">Back up now</button>
       </div>
+    </header>
 
+    <!-- Page: Today -->
+    <main id="todayPage" class="page">
       <section class="card balance" aria-label="Energy balance">
         <div class="metrics">
           <div class="metric">
@@ -44,7 +55,7 @@
           </div>
           <button id="burnedBtn" class="metric metric-btn" type="button" aria-label="Set calories burned">
             <div class="label">Burned</div>
-            <div class="num-line"><span id="burned" class="num add">Add</span><svg class="chev" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+            <div class="num-line"><span id="burned" class="num add">Add</span><span class="chev" data-icon="chevRight" data-size="14"></span></div>
           </button>
           <div class="metric">
             <div class="label">Net</div>
@@ -59,22 +70,97 @@
           <span class="label">Weight</span>
           <span id="weightVal" class="weight-val"></span>
           <span id="weightMeta" class="weight-meta"></span>
-          <svg class="chev" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span class="chev" data-icon="chevRight" data-size="14"></span>
         </button>
       </section>
-    </header>
+      <div id="feed" class="feed" aria-live="polite"></div>
+    </main>
 
-    <main id="feed" class="feed" aria-live="polite"></main>
+    <!-- Page: Progress -->
+    <main id="progressPage" class="page progress" hidden>
+      <div id="progRange" class="segmented three" role="radiogroup" aria-label="Range"></div>
+      <div id="progStats" class="stats"></div>
+      <section class="chart-card card">
+        <div class="chart-head">
+          <h2>Eaten vs burned</h2>
+          <div class="legend"><span class="key key-eaten"></span>Eaten<span class="key key-burned"></span>Burned</div>
+        </div>
+        <div id="chartEnergy" class="chart"></div>
+        <p id="readEnergy" class="readout tnum"></p>
+      </section>
+      <section class="chart-card card">
+        <div class="chart-head">
+          <h2>Net</h2>
+          <div class="legend"><span class="key key-good"></span>Deficit<span class="key key-warn"></span>Near maint. / surplus</div>
+        </div>
+        <div id="chartNet" class="chart"></div>
+        <p id="readNet" class="readout tnum"></p>
+      </section>
+      <section class="chart-card card">
+        <div class="chart-head">
+          <h2>Weight</h2>
+          <div class="legend"><span class="key key-goal"></span>Goal 80–83 kg</div>
+        </div>
+        <div id="chartWeight" class="chart"></div>
+        <p id="readWeight" class="readout tnum"></p>
+      </section>
+    </main>
 
-    <nav class="dock">
+    <nav id="dock" class="dock">
       <div class="dates-row">
         <label class="cal-btn" aria-label="Pick a date">
-          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3.5 10h17M8 3v4M16 3v4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <span data-icon="today"></span>
           <input id="datePicker" type="date">
         </label>
         <div id="dateStrip" class="date-strip"></div>
       </div>
-      <button id="logBtn" class="primary" type="button"><svg class="plus" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg> Log food or drink</button>
+      <button id="logBtn" class="primary" type="button"><span data-icon="plus" data-size="22"></span> Log food or drink</button>
+    </nav>
+  </div>
+
+  <!-- Side drawer: pages on top, tools below -->
+  <div id="drawer" class="drawer" hidden>
+    <div class="drawer-backdrop" data-close></div>
+    <nav class="drawer-panel" aria-label="Menu">
+      <div class="drawer-head">
+        <img src="./icons/icon-192.png" alt="" width="34" height="34">
+        <span class="brand">Cal Pal</span>
+        <button type="button" class="close-x" data-close aria-label="Close" data-icon="close" data-size="22"></button>
+      </div>
+
+      <div class="page-links">
+        <button type="button" class="page-link" data-page="today"><span data-icon="today"></span>Today</button>
+        <button type="button" class="page-link" data-page="progress"><span data-icon="chart"></span>Progress</button>
+      </div>
+
+      <div class="tools">
+        <button id="openExport" type="button" class="tool"><span data-icon="share"></span>Share</button>
+        <button id="backupBtn" type="button" class="tool"><span data-icon="backup"></span>Back up</button>
+        <label class="tool"><span data-icon="restore"></span>Restore
+          <input id="restoreInput" type="file" accept="application/json,.json" hidden>
+        </label>
+        <button id="openPresets" type="button" class="tool"><span data-icon="bookmark"></span>Presets</button>
+        <button id="openTypes" type="button" class="tool"><span data-icon="shapes"></span>Types</button>
+      </div>
+
+      <div id="restoreConfirm" class="confirm" hidden>
+        <p id="restoreText"></p>
+        <div class="sheet-actions">
+          <button id="restoreCancel" type="button" class="ghost">Cancel</button>
+          <button id="restoreGo" type="button" class="primary stop">Replace my data</button>
+        </div>
+      </div>
+
+      <div class="setting">
+        <span class="setting-name">Appearance</span>
+        <div id="themeSeg" class="segmented three small" role="radiogroup" aria-label="Appearance"></div>
+      </div>
+      <label class="setting toggle">
+        <span class="setting-name">Own time for each item<small>when logging several at once</small></span>
+        <input id="multiTimeToggle" type="checkbox">
+      </label>
+
+      <p id="storageInfo" class="hint small"></p>
     </nav>
   </div>
 
@@ -85,19 +171,17 @@
       <div class="grabber" aria-hidden="true"></div>
       <div class="sheet-head">
         <h2 id="logTitle">Log</h2>
-        <button type="button" class="close-x" data-close aria-label="Close"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+        <button type="button" class="close-x" data-close aria-label="Close" data-icon="close" data-size="22"></button>
       </div>
-      <div class="step-label">When</div>
+      <div class="step-label" id="todLabel">When</div>
       <div id="todPills" class="pill-grid" role="radiogroup" aria-label="Time of day"></div>
       <div class="step-label">What</div>
-      <input id="nameInput" class="field" type="text" placeholder="e.g. 2 eggs + toast" enterkeyhint="next" maxlength="120">
+      <div id="itemList" class="item-list"></div>
+      <button id="addItemBtn" type="button" class="add-item"><span data-icon="plus" data-size="18"></span>Add another item</button>
       <div id="suggestions" class="chips scroll-x"></div>
-      <div class="kcal-row">
-        <input id="kcalInput" class="field kcal" type="text" inputmode="numeric" pattern="[0-9]*" placeholder="kcal" enterkeyhint="done" maxlength="5">
-        <label class="star"><input id="presetToggle" type="checkbox"> Save as preset</label>
-      </div>
       <div class="step-label">Type</div>
-      <div id="catChips" class="chips wrap" role="radiogroup" aria-label="Category"></div>
+      <div id="catChips" class="chips wrap" role="radiogroup" aria-label="Type"></div>
+      <label class="star"><input id="presetToggle" type="checkbox"> Save this item as a preset</label>
       <div id="logError" class="error" hidden></div>
       <div class="sheet-actions">
         <button id="deleteEntryBtn" type="button" class="ghost danger" hidden>Delete</button>
@@ -113,7 +197,7 @@
       <div class="grabber" aria-hidden="true"></div>
       <div class="sheet-head">
         <h2 id="numTitle">Burned</h2>
-        <button type="button" class="close-x" data-close aria-label="Close"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+        <button type="button" class="close-x" data-close aria-label="Close" data-icon="close" data-size="22"></button>
       </div>
       <p id="numHint" class="hint"></p>
       <input id="numInput" class="field kcal big" type="text" inputmode="numeric" enterkeyhint="done">
@@ -125,34 +209,6 @@
     </form>
   </div>
 
-  <!-- Menu sheet -->
-  <div id="menuSheet" class="sheet" hidden>
-    <div class="sheet-backdrop" data-close></div>
-    <div class="sheet-panel">
-      <div class="grabber" aria-hidden="true"></div>
-      <div class="sheet-head">
-        <h2 class="brand"><img src="./icons/icon-192.png" alt="" width="28" height="28"> Cal Pal</h2>
-        <button type="button" class="close-x" data-close aria-label="Close"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
-      </div>
-      <div class="menu-list">
-        <button id="openExport" type="button" class="menu-item">Share with Gemini <span>text · .txt · .csv</span></button>
-        <button id="backupBtn" type="button" class="menu-item">Back up <span>JSON file</span></button>
-        <label class="menu-item">Restore <span>from a backup file</span>
-          <input id="restoreInput" type="file" accept="application/json,.json" hidden>
-        </label>
-        <button id="openPresets" type="button" class="menu-item">Presets <span id="presetCount"></span></button>
-      </div>
-      <div id="restoreConfirm" class="confirm" hidden>
-        <p id="restoreText"></p>
-        <div class="sheet-actions">
-          <button id="restoreCancel" type="button" class="ghost">Cancel</button>
-          <button id="restoreGo" type="button" class="primary stop">Replace my data</button>
-        </div>
-      </div>
-      <p id="storageInfo" class="hint"></p>
-    </div>
-  </div>
-
   <!-- Export sheet -->
   <div id="exportSheet" class="sheet" hidden>
     <div class="sheet-backdrop" data-close></div>
@@ -160,7 +216,7 @@
       <div class="grabber" aria-hidden="true"></div>
       <div class="sheet-head">
         <h2>Share with Gemini</h2>
-        <button type="button" class="close-x" data-close aria-label="Close"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+        <button type="button" class="close-x" data-close aria-label="Close" data-icon="close" data-size="22"></button>
       </div>
       <div id="rangeChips" class="segmented" role="radiogroup" aria-label="Date range"></div>
       <div id="rangeMore" class="chips wrap" role="radiogroup" aria-label="Longer ranges" hidden></div>
@@ -182,17 +238,54 @@
       <div class="grabber" aria-hidden="true"></div>
       <div class="sheet-head">
         <h2>Presets</h2>
-        <button type="button" class="close-x" data-close aria-label="Close"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+        <button type="button" class="close-x" data-close aria-label="Close" data-icon="close" data-size="22"></button>
       </div>
-      <p class="hint">Add one by ticking “Save as preset” when you log. Suggestions also learn from what you log most.</p>
+      <p class="hint">Tick “Save this item as a preset” when you log. Suggestions also learn from what you log most.</p>
       <ul id="presetList" class="preset-list"></ul>
     </div>
+  </div>
+
+  <!-- Types sheet -->
+  <div id="typeSheet" class="sheet" hidden>
+    <div class="sheet-backdrop" data-close></div>
+    <div class="sheet-panel">
+      <div class="grabber" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <h2>Types</h2>
+        <button type="button" class="close-x" data-close aria-label="Close" data-icon="close" data-size="22"></button>
+      </div>
+      <p class="hint">Starred types show first when you log. The rest sit under “More”.</p>
+      <ul id="typeList" class="type-list"></ul>
+      <button id="newTypeBtn" type="button" class="primary"><span data-icon="plus" data-size="20"></span> New type</button>
+    </div>
+  </div>
+
+  <!-- New type sheet -->
+  <div id="typeEditSheet" class="sheet" hidden>
+    <div class="sheet-backdrop" data-close></div>
+    <form id="typeForm" class="sheet-panel" novalidate autocomplete="off">
+      <div class="grabber" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <h2>New type</h2>
+        <button type="button" class="close-x" data-close aria-label="Close" data-icon="close" data-size="22"></button>
+      </div>
+      <div class="type-preview"><span id="typePreviewTile" class="row-ico big"></span><input id="typeName" class="field" type="text" placeholder="Name, e.g. Empanadas" maxlength="24" enterkeyhint="done"></div>
+      <div class="step-label">Colour</div>
+      <div id="colorPick" class="swatches" role="radiogroup" aria-label="Colour"></div>
+      <div class="step-label">Icon</div>
+      <div id="iconPick" class="icon-grid" role="radiogroup" aria-label="Icon"></div>
+      <div id="typeError" class="error" hidden></div>
+      <button type="submit" class="primary">Save type</button>
+    </form>
   </div>
 
   <div id="toast" class="toast" hidden>
     <span id="toastText"></span>
     <button id="toastAction" type="button" class="link-btn" hidden>Undo</button>
   </div>
+
+  <!-- Measures the real safe areas (used to detect the iOS short-viewport bug) -->
+  <div id="safeProbe" aria-hidden="true"></div>
 
   <script src="./app.js"></script>
 </body>
