@@ -26,14 +26,16 @@ Dark by default, on purpose: you log at night and in bed. Light mode exists as a
 - Colour carries meaning, nothing else: **green = deficit** (net number, bar, day dots), **amber = near maintenance or surplus**, **red = delete / close**. Charts: eaten blue, burned orange.
 - Buttons and selected chips are neutral (off-white in dark, near-black in light), never green.
 - Type icons are hand-drawn SVGs (one stroke weight) with a faint tint of the type's colour. No emoji.
-- Bottom sheets: grab handle, title, red × with no circle, one main button at the bottom.
+- Colour lives in small places: type tiles, the drawer tiles, a dot for each time of day on the feed headings, and the eaten (blue) / burned (orange) keys that match the Progress charts. Backgrounds stay black.
+- Logo: a plate split like a healthy meal (half greens, a quarter protein, a quarter grains) with hard edges, + and − in black, on black. Regenerate all four icon files together.
+- Bottom sheets: grab handle, title, red × (29 px) with no circle, one main button at the bottom.
 - Date chips: weekday on top, number, dot. Same positions on every chip, selected or not. No month or year.
 - Tabular numbers for every kcal and kg figure.
 - No decorative or animated backgrounds.
 
 ## iPhone home-screen quirk (iOS 26)
 
-iOS 26 has a bug where a home-screen web app gets a viewport shorter than the screen by the status-bar height, leaving a strip at the bottom that the page cannot paint ([WebKit bug 301994](https://bugs.webkit.org/show_bug.cgi?id=301994)). Cal Pal detects this (screen height minus view height of 90 px or more in portrait), drops the extra bottom padding, and colours the page canvas to match the dock so the strip blends in. The last line of the menu shows "Screen · view · safe top/bottom" numbers for checking it. Remove the workaround once Apple fixes the bug.
+iOS 26 has a bug where a home-screen web app with a see-through status bar (`black-translucent`) gets a page that is short by the status-bar height, leaving a strip at the bottom ([WebKit bug 301994](https://bugs.webkit.org/show_bug.cgi?id=301994)). Since v4b the status bar is opaque (`black` in dark, `default` in light), which avoids the bug. iOS only reads that setting when the app launches, and sometimes only when it is added to the Home Screen. As a fallback, while the bug is still showing (see-through bar and the page short by exactly the status-bar height) the app stretches itself and its sheets down by the missing amount. The last line of the menu shows "Screen · view · safe top/bottom · solid/see-through bar" for checking. Remove the fallback once Apple fixes the bug.
 
 ## Files
 

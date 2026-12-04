@@ -7,7 +7,7 @@
   <meta id="themeColor" name="theme-color" content="#000000">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta id="statusBarStyle" name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta id="statusBarStyle" name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="apple-mobile-web-app-title" content="Cal Pal">
   <title>Cal Pal</title>
   <script>
@@ -18,8 +18,9 @@
       var dark = pref === 'dark' || (pref === 'system' && !(window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches));
       document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
       document.getElementById('themeColor').setAttribute('content', dark ? '#000000' : '#F5F6F7');
-      // iOS reads this when the home-screen app launches: white text on black for dark, dark text for light.
-      document.getElementById('statusBarStyle').setAttribute('content', dark ? 'black-translucent' : 'default');
+      // iOS reads this when the home-screen app launches. Both styles are opaque on purpose:
+      // the see-through style triggers the iOS 26 bug that leaves a strip at the bottom (WebKit 301994).
+      document.getElementById('statusBarStyle').setAttribute('content', dark ? 'black' : 'default');
     })();
   </script>
   <link rel="manifest" href="./manifest.json">
@@ -50,11 +51,11 @@
       <section class="card balance" aria-label="Energy balance">
         <div class="metrics">
           <div class="metric">
-            <div class="label">Eaten</div>
+            <div class="label"><i class="key key-eaten"></i>Eaten</div>
             <div id="eaten" class="num">0</div>
           </div>
           <button id="burnedBtn" class="metric metric-btn" type="button" aria-label="Set calories burned">
-            <div class="label">Burned</div>
+            <div class="label"><i class="key key-burned"></i>Burned</div>
             <div class="num-line"><span id="burned" class="num add">Add</span><span class="chev" data-icon="chevRight" data-size="14"></span></div>
           </button>
           <div class="metric">
@@ -125,22 +126,22 @@
       <div class="drawer-head">
         <img src="./icons/icon-192.png" alt="" width="34" height="34">
         <span class="brand">Cal Pal</span>
-        <button type="button" class="close-x" data-close aria-label="Close" data-icon="close" data-size="22"></button>
+        <button type="button" class="close-x" data-close aria-label="Close" data-icon="close" data-size="29"></button>
       </div>
 
       <div class="page-links">
-        <button type="button" class="page-link" data-page="today"><span data-icon="today"></span>Today</button>
-        <button type="button" class="page-link" data-page="progress"><span data-icon="chart"></span>Progress</button>
+        <button type="button" class="page-link" data-page="today" style="--tint:#F59E5B"><span data-icon="today"></span>Today</button>
+        <button type="button" class="page-link" data-page="progress" style="--tint:#4FB6F0"><span data-icon="chart"></span>Progress</button>
       </div>
 
       <div class="tools">
-        <button id="openExport" type="button" class="tool"><span data-icon="share"></span>Share</button>
-        <button id="backupBtn" type="button" class="tool"><span data-icon="backup"></span>Back up</button>
-        <label class="tool"><span data-icon="restore"></span>Restore
+        <button id="openExport" type="button" class="tool" style="--tint:#4FB6F0"><span class="tool-ico" data-icon="share"></span>Share</button>
+        <button id="backupBtn" type="button" class="tool" style="--tint:#5FC9B8"><span class="tool-ico" data-icon="backup"></span>Back up</button>
+        <label class="tool" style="--tint:#E8C547"><span class="tool-ico" data-icon="restore"></span>Restore
           <input id="restoreInput" type="file" accept="application/json,.json" hidden>
         </label>
-        <button id="openPresets" type="button" class="tool"><span data-icon="bookmark"></span>Presets</button>
-        <button id="openTypes" type="button" class="tool"><span data-icon="shapes"></span>Types</button>
+        <button id="openPresets" type="button" class="tool" style="--tint:#F07AB0"><span class="tool-ico" data-icon="bookmark"></span>Presets</button>
+        <button id="openTypes" type="button" class="tool wide" style="--tint:#A48BF5"><span class="tool-ico" data-icon="shapes"></span>Types<span id="typesPreview" class="types-preview" aria-hidden="true"></span></button>
       </div>
 
       <div id="restoreConfirm" class="confirm" hidden>
@@ -171,7 +172,7 @@
       <div class="grabber" aria-hidden="true"></div>
       <div class="sheet-head">
         <h2 id="logTitle">Log</h2>
-        <button type="button" class="close-x" data-close aria-label="Close" data-icon="close" data-size="22"></button>
+        <button type="button" class="close-x" data-close aria-label="Close" data-icon="close" data-size="29"></button>
       </div>
       <div class="step-label" id="todLabel">When</div>
       <div id="todPills" class="pill-grid" role="radiogroup" aria-label="Time of day"></div>
@@ -197,7 +198,7 @@
       <div class="grabber" aria-hidden="true"></div>
       <div class="sheet-head">
         <h2 id="numTitle">Burned</h2>
-        <button type="button" class="close-x" data-close aria-label="Close" data-icon="close" data-size="22"></button>
+        <button type="button" class="close-x" data-close aria-label="Close" data-icon="close" data-size="29"></button>
       </div>
       <p id="numHint" class="hint"></p>
       <input id="numInput" class="field kcal big" type="text" inputmode="numeric" enterkeyhint="done">
@@ -216,7 +217,7 @@
       <div class="grabber" aria-hidden="true"></div>
       <div class="sheet-head">
         <h2>Share with Gemini</h2>
-        <button type="button" class="close-x" data-close aria-label="Close" data-icon="close" data-size="22"></button>
+        <button type="button" class="close-x" data-close aria-label="Close" data-icon="close" data-size="29"></button>
       </div>
       <div id="rangeChips" class="segmented" role="radiogroup" aria-label="Date range"></div>
       <div id="rangeMore" class="chips wrap" role="radiogroup" aria-label="Longer ranges" hidden></div>
@@ -238,7 +239,7 @@
       <div class="grabber" aria-hidden="true"></div>
       <div class="sheet-head">
         <h2>Presets</h2>
-        <button type="button" class="close-x" data-close aria-label="Close" data-icon="close" data-size="22"></button>
+        <button type="button" class="close-x" data-close aria-label="Close" data-icon="close" data-size="29"></button>
       </div>
       <p class="hint">Tick “Save this item as a preset” when you log. Suggestions also learn from what you log most.</p>
       <ul id="presetList" class="preset-list"></ul>
@@ -252,7 +253,7 @@
       <div class="grabber" aria-hidden="true"></div>
       <div class="sheet-head">
         <h2>Types</h2>
-        <button type="button" class="close-x" data-close aria-label="Close" data-icon="close" data-size="22"></button>
+        <button type="button" class="close-x" data-close aria-label="Close" data-icon="close" data-size="29"></button>
       </div>
       <p class="hint">Starred types show first when you log. The rest sit under “More”.</p>
       <ul id="typeList" class="type-list"></ul>
@@ -267,7 +268,7 @@
       <div class="grabber" aria-hidden="true"></div>
       <div class="sheet-head">
         <h2>New type</h2>
-        <button type="button" class="close-x" data-close aria-label="Close" data-icon="close" data-size="22"></button>
+        <button type="button" class="close-x" data-close aria-label="Close" data-icon="close" data-size="29"></button>
       </div>
       <div class="type-preview"><span id="typePreviewTile" class="row-ico big"></span><input id="typeName" class="field" type="text" placeholder="Name, e.g. Empanadas" maxlength="24" enterkeyhint="done"></div>
       <div class="step-label">Colour</div>
@@ -285,6 +286,7 @@
   </div>
 
   <!-- Measures the real safe areas (used to detect the iOS short-viewport bug) -->
+  <div id="vpProbe" aria-hidden="true"></div>
   <div id="safeProbe" aria-hidden="true"></div>
 
   <script src="./app.js"></script>

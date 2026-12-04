@@ -51,17 +51,21 @@
   --sl: env(safe-area-inset-left, 0px);
   --sr: env(safe-area-inset-right, 0px);
   --head-extra: 6px;
+  --vp-gap: 0px;
   --dock-h: 132px;
   --round: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
 }
 
-/* Home-screen app: a little room so the title clears the iOS status-bar blur. */
-:root.standalone { --head-extra: 14px; }
-/* iOS short-viewport bug: the page already ends above the home indicator, so drop that padding. */
-:root.short-vp { --sb: 0px; }
+/* Home-screen app: room between the status bar and the title. */
+:root.standalone { --head-extra: 16px; }
+/* iOS 26 short-viewport bug (fallback, see app.js): stretch the app and every full-screen layer
+   down by the missing amount so nothing stops short of the bottom edge. */
+:root.short-vp { height: calc(100% + var(--vp-gap)); overflow: hidden; }
+:root.short-vp .drawer, :root.short-vp .sheet { bottom: calc(-1 * var(--vp-gap)); }
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
+#vpProbe { position: fixed; top: 0; bottom: 0; left: 0; width: 0; visibility: hidden; pointer-events: none; }
 #safeProbe { position: fixed; top: 0; left: 0; width: 0; height: 0; padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px); visibility: hidden; pointer-events: none; }
 
 /* The canvas under the page matches the dock, so any strip iOS leaves at the bottom reads as part of it. */
@@ -219,7 +223,6 @@ h1 { font-family: var(--round); font-size: 21px; font-weight: 700; margin: 0; le
   -webkit-backdrop-filter: blur(20px) saturate(140%); backdrop-filter: blur(20px) saturate(140%);
   border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
 }
-:root.short-vp .dock { padding-bottom: 10px; }
 .dates-row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
 .cal-btn {
   position: relative; flex: none; width: var(--tap); height: 56px;
@@ -485,7 +488,7 @@ h2 { font-family: var(--round); font-size: 20px; margin: 0; font-weight: 700; }
 /* Toast floats above the dock and log button, never behind them */
 .toast {
   position: fixed; left: 50%; transform: translateX(-50%);
-  bottom: calc(var(--sb) + var(--dock-h) + 12px); z-index: 20;
+  bottom: calc(var(--sb) + var(--dock-h) + 12px - var(--vp-gap)); z-index: 20;
   background: var(--btn); color: var(--btn-ink); border-radius: 14px;
   padding: 0 8px 0 16px; min-height: 50px; display: flex; align-items: center; gap: 12px;
   max-width: calc(100% - 32px); font-size: 15px; box-shadow: 0 10px 30px rgba(0,0,0,0.35);
@@ -493,3 +496,21 @@ h2 { font-family: var(--round); font-size: 20px; margin: 0; font-weight: 700; }
 }
 @keyframes toastIn { from { opacity: 0; transform: translate(-50%, 10px); } }
 .toast .link-btn { color: inherit; }
+
+/* ---------- v4b: colour accents ---------- */
+.label .key { width: 8px; height: 8px; border-radius: 2px; margin: 0 6px 1px 0; vertical-align: middle; }
+.group h3 .tod { display: inline-flex; align-items: center; gap: 7px; }
+.group h3 .tod::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--tint); }
+.page-link .ico { color: var(--tint, var(--muted)); }
+.tool-ico {
+  width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center;
+  background: color-mix(in srgb, var(--tint) 18%, transparent); color: var(--tint);
+}
+.tool-ico .ico { color: inherit; }
+[data-theme="light"] .tool-ico, [data-theme="light"] .page-link .ico { color: color-mix(in srgb, var(--tint) 75%, #000); }
+[data-theme="light"] .group h3 .tod::before { background: color-mix(in srgb, var(--tint) 85%, #000); }
+.tool { border-color: color-mix(in srgb, var(--tint) 22%, var(--line)); }
+.tool.wide { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: flex-start; gap: 12px; min-height: 64px; }
+.types-preview { margin-left: auto; display: flex; gap: 4px; }
+.row-ico.mini { width: 26px; height: 26px; border-radius: 8px; }
+.page-link[aria-current="page"] .ico { color: var(--tint); }

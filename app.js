@@ -362,6 +362,9 @@ function renderWeight() {
   }
 }
 
+// The sky at each time of day: a small coloured mark on each feed heading.
+const TOD_COLORS = ['#F2A7B8', '#F2C94C', '#F59E5B', '#E8875B', '#A48BF5', '#5B7BE0', '#7C78C8'];
+
 function renderFeed(flashIds = []) {
   const feed = $('feed');
   feed.replaceChildren();
@@ -377,7 +380,7 @@ function renderFeed(flashIds = []) {
     if (!items.length) continue;
     const sum = items.reduce((a, e) => a + e.calories, 0);
     feed.append(el('section', { class: 'group' },
-      el('h3', {}, el('span', {}, b.name), el('span', { class: 'tnum' }, `${fmtInt(sum)} kcal`)),
+      el('h3', {}, el('span', { class: 'tod', style: `--tint:${TOD_COLORS[BUCKETS.indexOf(b)]}` }, b.name), el('span', { class: 'tnum' }, `${fmtInt(sum)} kcal`)),
       el('div', { class: 'group-list' }, items.map((e) => {
         const row = el('button', { class: 'row', type: 'button', 'data-id': e.id, 'aria-label': `${e.name}, ${e.calories} kcal. Swipe left to delete.` },
           typeTile(e.category),
@@ -501,7 +504,7 @@ async function storageInfo() {
     if (v) parts.push(`App version: ${v}.`);
   }
   const vp = viewportInfo();
-  parts.push(`Screen ${vp.screen} · view ${vp.view} · safe ${vp.top}/${vp.bottom}${vp.short ? ' · short-view fix on' : ''}.`);
+  parts.push(`Screen ${vp.screen} · view ${vp.view} · safe ${vp.top}/${vp.bottom}${isStandalone() ? (vp.top > 0 ? ' · see-through bar' : ' · solid bar') : ''}${vp.short ? ' · stretch fix on' : ''}.`);
   $('storageInfo').textContent = parts.join(' ');
 }
 
@@ -546,6 +549,8 @@ function openDrawer() {
   $('multiTimeToggle').checked = !!state.settings.multiTime;
   renderThemeSeg();
   storageInfo();
+  // A peek at the starred types, in their own colours.
+  $('typesPreview').replaceChildren(...state.types.filter((t) => t.pinned).slice(0, 5).map((t) => typeTile(t.name, 'row-ico mini', 16)));
   openSheet('drawer');
 }
 $('menuBtn').addEventListener('click', openDrawer);
@@ -1101,7 +1106,7 @@ function applyTheme() {
   const t = resolvedTheme();
   document.documentElement.setAttribute('data-theme', t);
   $('themeColor').setAttribute('content', t === 'dark' ? '#000000' : '#F5F6F7');
-  $('statusBarStyle').setAttribute('content', t === 'dark' ? 'black-translucent' : 'default');
+  $('statusBarStyle').setAttribute('content', t === 'dark' ? 'black' : 'default');
   if (page === 'progress') renderProgress();
 }
 function renderThemeSeg() {
@@ -1115,28 +1120,38 @@ function renderThemeSeg() {
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if ((state.settings.theme || 'system') === 'system') applyTheme(); });
 
 /* ---------- iOS short-viewport fix ----------
-   Some iOS 26 builds give home-screen apps a viewport that is short by the status-bar height
-   (WebKit bug 301994), which leaves a black band under the app. When we detect that, the page
-   already ends above the home indicator, so the extra bottom safe-area padding is dropped. */
+   iOS 26 home-screen apps with a see-through status bar get a page that is short by the
+   status-bar height and parked at the top, leaving a strip at the bottom (WebKit bug 301994).
+   Main fix: the status bar is opaque now (see index.html), which avoids the bug once iOS has
+   re-read it. Fallback, only while the bug is still showing: measure how far fixed layers
+   stop short of the screen and stretch the app down by exactly that much. */
 
 function isStandalone() { return navigator.standalone === true || matchMedia('(display-mode: standalone)').matches; }
 function viewportInfo() {
-  const probe = $('safeProbe');
-  const cs = getComputedStyle(probe);
+  const cs = getComputedStyle($('safeProbe'));
   const top = Math.round(parseFloat(cs.paddingTop) || 0);
   const bottom = Math.round(parseFloat(cs.paddingBottom) || 0);
   const portrait = window.innerHeight > window.innerWidth;
   const scr = portrait ? Math.max(screen.height, screen.width) : Math.min(screen.height, screen.width);
-  const gap = scr - window.innerHeight;
-  const short = isStandalone() && portrait && gap >= 90; // normal: 0 (translucent) or one status bar (default)
-  return { screen: scr, view: window.innerHeight, top, bottom, gap, short };
+  // A fixed top:0/bottom:0 box shows where fixed layers really end; innerHeight can disagree.
+  const fixedH = Math.round($('vpProbe').getBoundingClientRect().height) || window.innerHeight;
+  const view = Math.min(window.innerHeight, fixedH);
+  const gap = scr - view;
+  // The bug's signature: see-through status bar (safe top > 0) and the page short by that same amount.
+  const short = isStandalone() && portrait && top > 0 && gap > 0 && Math.abs(gap - top) <= 4;
+  return { screen: scr, view, top, bottom, gap, short };
 }
 function fixViewport() {
   const vp = viewportInfo();
-  document.documentElement.classList.toggle('short-vp', vp.short);
-  document.documentElement.classList.toggle('standalone', isStandalone());
+  const root = document.documentElement;
+  root.classList.toggle('short-vp', vp.short);
+  root.style.setProperty('--vp-gap', vp.short ? vp.gap + 'px' : '0px');
+  root.classList.toggle('standalone', isStandalone());
 }
 window.addEventListener('resize', fixViewport);
+window.addEventListener('pageshow', fixViewport);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) fixViewport(); });
+setTimeout(fixViewport, 500);
 window.addEventListener('orientationchange', fixViewport);
 
 /* ---------- Files: share on phones, download elsewhere ---------- */
