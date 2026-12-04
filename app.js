@@ -150,19 +150,24 @@ const entriesFor = (iso) => state.entries.filter((e) => e.date === iso);
 const eatenOn = (iso) => entriesFor(iso).reduce((a, e) => a + e.calories, 0);
 const hasData = (iso) => state.entries.some((e) => e.date === iso) || iso in state.dailyBurned || iso in state.weights;
 
-function netClass(net) { return net > 0 ? 'bad' : net > -NEAR_MAINTENANCE ? 'warn' : 'good'; }
+// Green only means a real deficit; amber means near maintenance or a surplus.
+function netClass(net) { return net <= -NEAR_MAINTENANCE ? 'good' : 'warn'; }
 const GOAL_LOW = 80;
 const GOAL_HIGH = 83;
-// Hand-drawn 24px line icons, one stroke weight. Static strings only (never user data).
+// Hand-drawn 24px line icons: one grid, one 1.8 stroke, round caps. Static strings only (never user data).
 const ICON_PATHS = {
-  Meal: '<circle cx="13" cy="12" r="6.5"/><circle cx="13" cy="12" r="3"/><path d="M3.5 4v5.5a1.5 1.5 0 0 0 1.5 1.5v9M5 4v4M6.5 4v5.5A1.5 1.5 0 0 1 5 11"/>',
-  Snack: '<path d="M12 3.5a8.5 8.5 0 1 0 8.5 8.5 3 3 0 0 1-3.5-3 3 3 0 0 1-3-3 3 3 0 0 1-2-2.5z"/><path d="M8.5 10h.01M9.5 15h.01M14 14.5h.01"/>',
-  Dessert: '<path d="M7 11a5 5 0 0 1 10 0"/><path d="M5.5 11h13l-2 9.5h-9z"/><path d="M12 4.5V6"/>',
-  Drink: '<path d="M6 7.5h12l-1.4 13H7.4z"/><path d="M13 7.5l1.5-4.5H17"/><path d="M6.6 12.5h10.8"/>',
-  Water: '<path d="M12 3.5c3 3.6 6 7.2 6 10.5a6 6 0 0 1-12 0c0-3.3 3-6.9 6-10.5z"/><path d="M9.5 14.5a2.5 2.5 0 0 0 2.5 2.5"/>',
-  'Alcoholic Beverage': '<path d="M7.5 3.5h9l-.6 5.8a3.9 3.9 0 0 1-7.8 0z"/><path d="M12 13.2v7.3M8.5 20.5h7"/><path d="M7.9 7.5h8.2"/>',
+  Meal: '<path d="M6 3v6a2 2 0 0 0 4 0V3"/><path d="M8 11v10"/><path d="M8 3v5"/><path d="M18 21V3c-2 1.2-3.2 3.8-3.2 7v3.5H18"/>',
+  Snack: '<path d="M12 8.2c-1.6-1.4-5.4-1.6-6.6 1.5-1.3 3.3.2 8.4 2.7 10.4 1.2 1 2.5.9 3.9.2 1.4.7 2.7.8 3.9-.2 2.5-2 4-7.1 2.7-10.4-1.2-3.1-5-2.9-6.6-1.5z"/><path d="M12 8.2C12 6 13 4.2 15 3.5"/>',
+  Dessert: '<path d="M5.5 12.5h13l-1.6 8h-9.8z"/><path d="M5.5 12.5a6.5 6.5 0 0 1 13 0"/><path d="M12 6V3.8"/><path d="M10 16.5v1.5M14 16.5v1.5"/>',
+  Drink: '<path d="M6.5 8h11l-1.3 12.5H7.8z"/><path d="M5.5 8h13"/><path d="M12.5 8l1.8-5h3.2"/>',
+  Water: '<path d="M12 3.2s6.2 6.6 6.2 11.1a6.2 6.2 0 0 1-12.4 0C5.8 9.8 12 3.2 12 3.2z"/><path d="M9.2 14.6a2.8 2.8 0 0 0 2.8 2.8"/>',
+  'Alcoholic Beverage': '<path d="M7.5 3h9v4.5a4.5 4.5 0 0 1-9 0z"/><path d="M7.7 6.5h8.6"/><path d="M12 12v8.5M8.5 20.8h7"/>',
   close: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
-  plus: '<path d="M12 5v14M5 12h14"/>',
+  chevDown: '<path d="M6 9l6 6 6-6"/>',
+};
+// Faint per-category tint so the list can be scanned by colour (no green: green means deficit).
+const CAT_TINT = {
+  Meal: '#F59E5B', Snack: '#E8C547', Dessert: '#F07AB0', Drink: '#A48BF5', Water: '#4FB6F0', 'Alcoholic Beverage': '#E0626A',
 };
 function icon(name, size = 20) {
   const s = document.createElement('span');
@@ -194,15 +199,17 @@ function render() {
   bEl.textContent = burned != null ? fmtInt(burned) : 'Add';
   bEl.className = 'num' + (burned != null ? '' : ' add');
   const nEl = $('net');
-  const meter = $('meter');
+  const meter = $('meterRow');
   if (burned != null) {
     const net = eaten - burned;
     nEl.textContent = fmtSigned(net);
     nEl.className = 'num ' + netClass(net);
     meter.hidden = false;
     const fill = $('meterFill');
-    fill.style.width = `${Math.min(100, burned > 0 ? (eaten / burned) * 100 : 100)}%`;
+    const pct = burned > 0 ? Math.round((eaten / burned) * 100) : 100;
+    fill.style.width = `${Math.min(100, pct)}%`;
     fill.className = 'meter-fill ' + netClass(net);
+    $('meterText').textContent = `${pct}% of burned`;
   } else {
     nEl.textContent = '–';
     nEl.className = 'num muted';
@@ -223,15 +230,15 @@ function renderWeight() {
   if (own != null) {
     v.textContent = `${fmtKg(own)} kg`;
     v.className = 'weight-val';
-    m.textContent = own > GOAL_HIGH ? `${fmtKg(own - GOAL_HIGH)} kg to goal` : own >= GOAL_LOW ? 'in goal range' : 'Below goal range';
+    m.textContent = '';
   } else if (last) {
     v.textContent = `${fmtKg(last.kg)} kg`;
-    v.className = 'weight-val old';
-    m.textContent = `last on ${fmtDay(last.date, { month: 'short', day: 'numeric' })} · tap to update`;
+    v.className = 'weight-val';
+    m.textContent = `· ${fmtDay(last.date, { month: 'short', day: 'numeric' })}`;
   } else {
-    v.textContent = 'Weigh in';
+    v.textContent = 'Add';
     v.className = 'weight-val add';
-    m.textContent = `goal ${GOAL_LOW}–${GOAL_HIGH} kg`;
+    m.textContent = '';
   }
 }
 
@@ -240,10 +247,9 @@ function renderFeed(flashId) {
   feed.replaceChildren();
   const list = entriesFor(selected);
   if (!list.length) {
-    feed.append(el('div', { class: 'empty' },
-      el('img', { src: './icons/icon-192.png', alt: '' }),
-      el('b', {}, 'Nothing logged yet'),
-      el('span', {}, 'Tap the green button to add a meal or drink.')));
+    feed.append(el('p', { class: 'empty' }, daysBetween(selected, logicalToday()) === 0
+      ? 'Nothing logged yet. Your first meal goes here.'
+      : 'Nothing logged on this day.'));
     return;
   }
   for (const b of BUCKETS) {
@@ -252,17 +258,52 @@ function renderFeed(flashId) {
     const sum = items.reduce((a, e) => a + e.calories, 0);
     feed.append(el('section', { class: 'group' },
       el('h3', {}, el('span', {}, b.name), el('span', { class: 'tnum' }, `${fmtInt(sum)} kcal`)),
-      el('div', { class: 'group-list' }, items.map((e) => el('div', { class: 'row' + (e.id === flashId ? ' flash' : ''), 'data-id': e.id },
-        el('button', { class: 'row-main', type: 'button', onclick: () => openLog(e) },
-          el('span', { class: 'row-ico' }, icon(e.category)),
+      el('div', { class: 'group-list' }, items.map((e) => {
+        const row = el('button', { class: 'row', type: 'button', 'data-id': e.id, 'aria-label': `${e.name}, ${e.calories} kcal. Swipe left to delete.` },
+          el('span', { class: 'row-ico', style: `--tint:${CAT_TINT[e.category] || '#8A9199'}` }, icon(e.category)),
           el('span', { class: 'row-text' },
             el('span', { class: 'row-name' }, e.name),
             el('span', { class: 'row-cat' }, e.category)),
-          el('span', { class: 'row-kcal' }, fmtInt(e.calories))),
-        el('button', { class: 'row-del', type: 'button', 'aria-label': `Delete ${e.name}`, onclick: () => deleteEntry(e.id) }, icon('close', 18)),
-      ))),
+          el('span', { class: 'row-kcal' }, fmtInt(e.calories)));
+        attachSwipe(row, () => openLog(e), () => deleteEntry(e.id));
+        return el('div', { class: 'row-wrap' + (e.id === flashId ? ' flash' : '') }, row);
+      })),
     ));
   }
+}
+
+// Swipe a row left past a threshold to delete it (Undo toast follows); a plain tap opens the editor.
+function attachSwipe(row, onTap, onDelete) {
+  let startX = 0; let startY = 0; let dx = 0; let tracking = false; let swiping = false; let pid = null;
+  const reset = () => { row.classList.add('snap'); row.style.transform = ''; };
+  row.addEventListener('pointerdown', (ev) => {
+    if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+    startX = ev.clientX; startY = ev.clientY; dx = 0; tracking = true; swiping = false; pid = ev.pointerId;
+    row.classList.remove('snap');
+  });
+  row.addEventListener('pointermove', (ev) => {
+    if (!tracking || ev.pointerId !== pid) return;
+    const mx = ev.clientX - startX; const my = ev.clientY - startY;
+    if (!swiping) {
+      if (Math.abs(my) > 10 && Math.abs(my) > Math.abs(mx)) { tracking = false; return; } // vertical scroll wins
+      if (mx < -10 && Math.abs(mx) > Math.abs(my)) { swiping = true; try { row.setPointerCapture(pid); } catch (_) {} }
+    }
+    if (swiping) { dx = Math.min(0, mx); row.style.transform = `translateX(${dx}px)`; }
+  });
+  const end = () => {
+    if (!tracking) return;
+    tracking = false;
+    if (!swiping) return;
+    const w = row.offsetWidth || 300;
+    if (dx < -Math.min(110, w * 0.3)) {
+      row.classList.add('snap');
+      row.style.transform = `translateX(${-w}px)`;
+      setTimeout(onDelete, 180);
+    } else reset();
+  };
+  row.addEventListener('pointerup', end);
+  row.addEventListener('pointercancel', () => { tracking = false; if (swiping) reset(); });
+  row.addEventListener('click', (ev) => { if (swiping) { ev.preventDefault(); swiping = false; return; } onTap(); });
 }
 
 function dayDot(iso) {
@@ -285,7 +326,7 @@ function renderStrip() {
       class: 'day' + (iso === selected ? ' sel' : '') + (iso === today ? ' today' : ''),
       type: 'button', 'aria-label': fmtLong(iso), 'aria-pressed': iso === selected ? 'true' : 'false',
       onclick: () => selectDate(iso),
-    }, el('small', {}, iso === today ? 'Today' : d.toLocaleDateString('en-US', { weekday: 'short' })),
+    }, iso === today ? null : el('small', {}, d.toLocaleDateString('en-US', { weekday: 'short' })),
        el('b', {}, String(d.getDate())), el('i', { class: dayDot(iso) })));
   }
   const sel = strip.querySelector('.sel');
@@ -380,7 +421,7 @@ function renderTod() {
     (v) => { form.tod = v; renderTod(); });
 }
 function renderCats() {
-  radioGroup($('catChips'), CATEGORIES.map((c) => ({ value: c, label: [icon(c, 18), c], cls: 'chip cat' })), form.cat,
+  radioGroup($('catChips'), CATEGORIES.map((c) => ({ value: c, label: [Object.assign(icon(c, 18), { style: `--tint:${CAT_TINT[c]}` }), c], cls: 'chip cat' })), form.cat,
     (v) => { form.cat = v; renderCats(); });
 }
 
@@ -754,7 +795,10 @@ function renderExport() {
   const pickRange = (v) => { rangeDays = v; renderExport(); };
   const isMore = RANGES.some((r) => r.more && r.days === rangeDays);
   const main = RANGES.filter((r) => !r.more).map((r) => ({ value: r.days, label: r.label }));
-  main.push({ value: 'more', label: isMore ? RANGES.find((r) => r.days === rangeDays).label.replace(' days', 'd') : 'More' });
+  const fold = icon('chevDown', 14);
+  fold.classList.add('fold');
+  if (showMore || isMore) fold.classList.add('open');
+  main.push({ value: 'more', label: [isMore ? RANGES.find((r) => r.days === rangeDays).label.replace(' days', 'd').replace('All time', 'All') : 'More', fold] });
   radioGroup($('rangeChips'), main, isMore ? 'more' : rangeDays, (v) => {
     if (v === 'more') { showMore = !showMore; renderExport(); } else { showMore = false; pickRange(v); }
   });

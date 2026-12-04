@@ -7,11 +7,24 @@ Live: https://bpedrozan-69.github.io/CalPal/
 ## How it works
 
 - The day runs **4 AM to 4 AM**. Anything you log as "Late Night" (midnight to 4 AM) counts toward the previous date. All dates are local, never UTC.
-- Net = Eaten − Burned. Green: a deficit of at least 200 kcal. Amber: within 200 kcal of maintenance. Red: a surplus.
-- Optional daily weigh-in (kg) in the balance card. Days without one show your last weigh-in in grey. Included in exports.
+- Net = Eaten − Burned. Green: a deficit of at least 200 kcal. Amber: within 200 kcal of maintenance, or a surplus.
+- Optional daily weigh-in (kg) in the balance card. Days without one show your last weigh-in with its date. Included in exports.
 - Suggestions learn from your history (frequent and recent items) plus your saved presets.
 - Share button (top right): send a date range to Gemini as text, or save .txt / .csv.
 - Menu (☰): Share, Back up (JSON), Restore, Presets. A reminder appears if you haven't exported or backed up for 7 days.
+
+- Tap a row to edit it. Swipe a row left to delete it (Undo appears).
+
+## Design rules (keep these)
+
+Dark-first, on purpose: you log at night and in bed. Do not switch it back to a white theme.
+
+- Background true black `#000000`, cards `#111315`, hairlines `#24282C`, text `#F2F4F5`, secondary `#8A9199`.
+- Colour carries meaning, nothing else: **green `#34C46A` = deficit** (net number, bar, day dots), **amber `#F2A93B` = near maintenance or surplus**, **red `#FF5A52` = delete / close**.
+- Buttons and selected chips are off-white `#F2F4F5` with dark text, never green.
+- Category icons are hand-drawn SVGs (one stroke weight) with a faint per-category tint. No emoji.
+- Bottom sheets: grab handle, title, red × with no circle, one main button at the bottom.
+- Tabular numbers for every kcal and kg figure.
 
 ## Files
 
