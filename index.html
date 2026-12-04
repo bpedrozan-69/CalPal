@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#FFFFFF">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Cal Pal">
+  <title>Cal Pal</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/png" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="app">
+    <header class="top">
+      <div class="title-row">
+        <div class="title">
+          <h1 id="dayTitle">Today</h1>
+          <div id="daySub" class="sub"></div>
+        </div>
+        <button id="weightBtn" class="pill-btn" type="button" aria-label="Weigh-in">+ kg</button>
+        <button id="menuBtn" class="icon-btn" type="button" aria-label="Menu">&#8943;</button>
+      </div>
+      <div id="backupBanner" class="banner" hidden>
+        <span>No backup in 7+ days.</span>
+        <button id="bannerBackup" type="button" class="link-btn">Back up now</button>
+      </div>
+      <section class="card balance" aria-label="Energy balance">
+        <div class="metric">
+          <div class="label">Eaten</div>
+          <div id="eaten" class="num">0</div>
+        </div>
+        <button id="burnedBtn" class="metric metric-btn" type="button" aria-label="Set calories burned">
+          <div class="label">Burned</div>
+          <div id="burned" class="num muted">Add</div>
+        </button>
+        <div class="metric">
+          <div class="label">Net</div>
+          <div id="net" class="num muted">&ndash;</div>
+        </div>
+      </section>
+    </header>
+
+    <main id="feed" class="feed" aria-live="polite"></main>
+
+    <nav class="dock">
+      <div class="dates-row">
+        <label class="cal-btn" aria-label="Pick a date">
+          <span aria-hidden="true">&#9638;</span>
+          <input id="datePicker" type="date">
+        </label>
+        <div id="dateStrip" class="date-strip"></div>
+      </div>
+      <button id="logBtn" class="primary" type="button">+ Log</button>
+    </nav>
+  </div>
+
+  <!-- Log / edit sheet -->
+  <div id="logSheet" class="sheet" hidden>
+    <div class="sheet-backdrop" data-close></div>
+    <form id="logForm" class="sheet-panel" autocomplete="off" novalidate>
+      <div class="sheet-head">
+        <h2 id="logTitle">Log</h2>
+        <button type="button" class="icon-btn" data-close aria-label="Close">&times;</button>
+      </div>
+      <div id="todPills" class="pill-grid" role="radiogroup" aria-label="Time of day"></div>
+      <input id="nameInput" class="field" type="text" placeholder="What did you have?" enterkeyhint="next" maxlength="120">
+      <div id="suggestions" class="chips scroll-x"></div>
+      <div class="kcal-row">
+        <input id="kcalInput" class="field kcal" type="text" inputmode="numeric" pattern="[0-9]*" placeholder="kcal" enterkeyhint="done" maxlength="5">
+        <label class="star"><input id="presetToggle" type="checkbox"> Save as preset</label>
+      </div>
+      <div id="catChips" class="chips wrap" role="radiogroup" aria-label="Category"></div>
+      <div id="logError" class="error" hidden></div>
+      <div class="sheet-actions">
+        <button id="deleteEntryBtn" type="button" class="ghost danger" hidden>Delete</button>
+        <button id="saveEntryBtn" type="submit" class="primary">Add Entry</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Number sheet (burned / weight) -->
+  <div id="numSheet" class="sheet" hidden>
+    <div class="sheet-backdrop" data-close></div>
+    <form id="numForm" class="sheet-panel" novalidate>
+      <div class="sheet-head">
+        <h2 id="numTitle">Burned</h2>
+        <button type="button" class="icon-btn" data-close aria-label="Close">&times;</button>
+      </div>
+      <p id="numHint" class="hint"></p>
+      <input id="numInput" class="field kcal big" type="text" inputmode="numeric" enterkeyhint="done">
+      <div id="numError" class="error" hidden></div>
+      <div class="sheet-actions">
+        <button id="numClear" type="button" class="ghost">Clear</button>
+        <button type="submit" class="primary">Save</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Menu sheet -->
+  <div id="menuSheet" class="sheet" hidden>
+    <div class="sheet-backdrop" data-close></div>
+    <div class="sheet-panel">
+      <div class="sheet-head">
+        <h2>Menu</h2>
+        <button type="button" class="icon-btn" data-close aria-label="Close">&times;</button>
+      </div>
+      <div class="menu-list">
+        <button id="openExport" type="button" class="menu-item">Export for AI <span>.txt / .csv</span></button>
+        <button id="backupBtn" type="button" class="menu-item">Back up <span>JSON file</span></button>
+        <label class="menu-item">Restore <span>from JSON file</span>
+          <input id="restoreInput" type="file" accept="application/json,.json" hidden>
+        </label>
+        <button id="openPresets" type="button" class="menu-item">Presets <span id="presetCount"></span></button>
+      </div>
+      <div id="restoreConfirm" class="confirm" hidden>
+        <p id="restoreText"></p>
+        <div class="sheet-actions">
+          <button id="restoreCancel" type="button" class="ghost">Cancel</button>
+          <button id="restoreGo" type="button" class="primary">Replace my data</button>
+        </div>
+      </div>
+      <p id="storageInfo" class="hint"></p>
+    </div>
+  </div>
+
+  <!-- Export sheet -->
+  <div id="exportSheet" class="sheet" hidden>
+    <div class="sheet-backdrop" data-close></div>
+    <div class="sheet-panel">
+      <div class="sheet-head">
+        <h2>Export</h2>
+        <button type="button" class="icon-btn" data-close aria-label="Close">&times;</button>
+      </div>
+      <div id="rangeChips" class="chips wrap" role="radiogroup" aria-label="Date range"></div>
+      <p id="exportInfo" class="hint"></p>
+      <div class="export-actions">
+        <button id="copyTxt" type="button" class="ghost">Copy text</button>
+        <button id="saveTxt" type="button" class="ghost">.txt</button>
+        <button id="saveCsv" type="button" class="primary">.csv</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Presets sheet -->
+  <div id="presetSheet" class="sheet" hidden>
+    <div class="sheet-backdrop" data-close></div>
+    <div class="sheet-panel">
+      <div class="sheet-head">
+        <h2>Presets</h2>
+        <button type="button" class="icon-btn" data-close aria-label="Close">&times;</button>
+      </div>
+      <p class="hint">Add one by ticking “Save as preset” when you log. Suggestions also learn from your history.</p>
+      <ul id="presetList" class="preset-list"></ul>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" hidden>
+    <span id="toastText"></span>
+    <button id="toastAction" type="button" class="link-btn" hidden>Undo</button>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>

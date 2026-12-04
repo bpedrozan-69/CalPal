@@ -1,0 +1,8 @@
+# macOS
+.DS_Store
+# PyCharm project settings
+.idea/
+# Patches live in ~/Downloads, never in the repo
+*.patch
+*.rej
+*.orig
