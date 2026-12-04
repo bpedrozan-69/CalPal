@@ -7,10 +7,11 @@ Live: https://bpedrozan-69.github.io/CalPal/
 ## How it works
 
 - The day runs **4 AM to 4 AM**. Anything you log as "Late Night" (midnight to 4 AM) counts toward the previous date. All dates are local, never UTC.
-- Net = Eaten − Burned. Green means a deficit of at least 200 kcal; amber means near maintenance or a surplus.
-- Optional daily weigh-in (kg) in the header; it is included in exports.
+- Net = Eaten − Burned. Green: a deficit of at least 200 kcal. Amber: within 200 kcal of maintenance. Red: a surplus.
+- Optional daily weigh-in (kg) in the balance card. Days without one show your last weigh-in in grey. Included in exports.
 - Suggestions learn from your history (frequent and recent items) plus your saved presets.
-- Menu (⋯): Export, Back up (JSON), Restore, Presets. A reminder appears if you haven't exported or backed up for 7 days.
+- Share button (top right): send a date range to Gemini as text, or save .txt / .csv.
+- Menu (☰): Share, Back up (JSON), Restore, Presets. A reminder appears if you haven't exported or backed up for 7 days.
 
 ## Files
 
@@ -21,10 +22,10 @@ Live: https://bpedrozan-69.github.io/CalPal/
 | `styles.css` | Styles |
 | `manifest.json` | Home-screen app settings |
 | `sw.js` | Service worker: offline cache. **Bump `VERSION` (kcal-v1 → kcal-v2…) whenever any file changes.** |
-| `icons/` | App icons (placeholders) |
+| `icons/` | App icons, made from the Cal Pal logo |
 | `LICENSE` | MIT |
 
-### Replacing the placeholder icons
+### Replacing the icons
 
 Same filenames, PNG, square, no transparency:
 
@@ -49,14 +50,14 @@ GitHub Pages serves the `main` branch root. Every push to `main` is live in abou
 
 ## Apply a patch
 
-Download `calpal-vN.patch` to `~/Downloads`, then:
+Drag `calpal-vN.patch` from Finder into the CalPal folder (the repo root), then in PyCharm's terminal (already in the folder):
 
 ```
-cd ~/PycharmProjects/CalPal && git apply --check ~/Downloads/calpal-vN.patch && git apply ~/Downloads/calpal-vN.patch
+git apply --check calpal-vN.patch && git apply calpal-vN.patch && rm calpal-vN.patch
 git add -A && git commit -m "vN: short keywords" && git push
 ```
 
-`--check` changes nothing; it only proves the patch fits. If it fails, nothing was applied.
+`--check` changes nothing; it only proves the patch fits. If it fails, nothing was applied. `*.patch` files are in `.gitignore`, so a forgotten patch never gets committed.
 
 ## Data
 

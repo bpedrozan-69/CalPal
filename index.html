@@ -3,7 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#FFFFFF">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#F4F6F8" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -15,33 +17,55 @@
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
+  <!-- Slow flowing waves behind everything (paused when Reduce Motion is on) -->
+  <div class="bg" aria-hidden="true">
+    <div class="glow"></div>
+    <svg class="wave w1" viewBox="0 0 2400 200" preserveAspectRatio="none"><path d="M0 100 Q300 40 600 100 T1200 100 T1800 100 T2400 100 V200 H0Z"/></svg>
+    <svg class="wave w2" viewBox="0 0 2400 200" preserveAspectRatio="none"><path d="M0 110 Q300 160 600 110 T1200 110 T1800 110 T2400 110 V200 H0Z"/></svg>
+    <svg class="wave w3" viewBox="0 0 2400 200" preserveAspectRatio="none"><path d="M0 120 Q300 70 600 120 T1200 120 T1800 120 T2400 120 V200 H0Z"/></svg>
+  </div>
+
   <div class="app">
     <header class="top">
       <div class="title-row">
+        <button id="menuBtn" class="icon-btn" type="button" aria-label="Menu">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
         <div class="title">
           <h1 id="dayTitle">Today</h1>
           <div id="daySub" class="sub"></div>
         </div>
-        <button id="weightBtn" class="pill-btn" type="button" aria-label="Weigh-in">+ kg</button>
-        <button id="menuBtn" class="icon-btn" type="button" aria-label="Menu">&#8943;</button>
+        <button id="shareBtn" class="icon-btn accent" type="button" aria-label="Share with Gemini">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
       </div>
+
       <div id="backupBanner" class="banner" hidden>
-        <span>No backup in 7+ days.</span>
+        <span>No backup in 7+ days</span>
         <button id="bannerBackup" type="button" class="link-btn">Back up now</button>
       </div>
+
       <section class="card balance" aria-label="Energy balance">
-        <div class="metric">
-          <div class="label">Eaten</div>
-          <div id="eaten" class="num">0</div>
+        <div class="metrics">
+          <div class="metric">
+            <div class="label">Eaten</div>
+            <div id="eaten" class="num">0</div>
+          </div>
+          <button id="burnedBtn" class="metric metric-btn" type="button" aria-label="Set calories burned">
+            <div class="label">Burned</div>
+            <div id="burned" class="num add">Add</div>
+          </button>
+          <div class="metric">
+            <div class="label">Net</div>
+            <div id="net" class="num muted">&ndash;</div>
+          </div>
         </div>
-        <button id="burnedBtn" class="metric metric-btn" type="button" aria-label="Set calories burned">
-          <div class="label">Burned</div>
-          <div id="burned" class="num muted">Add</div>
+        <div id="meter" class="meter" hidden><div id="meterFill" class="meter-fill"></div></div>
+        <button id="weightBtn" class="weight-row" type="button">
+          <span class="label">Weight</span>
+          <span id="weightVal" class="weight-val"></span>
+          <span id="weightMeta" class="weight-meta"></span>
         </button>
-        <div class="metric">
-          <div class="label">Net</div>
-          <div id="net" class="num muted">&ndash;</div>
-        </div>
       </section>
     </header>
 
@@ -50,12 +74,12 @@
     <nav class="dock">
       <div class="dates-row">
         <label class="cal-btn" aria-label="Pick a date">
-          <span aria-hidden="true">&#9638;</span>
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3.5 10h17M8 3v4M16 3v4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
           <input id="datePicker" type="date">
         </label>
         <div id="dateStrip" class="date-strip"></div>
       </div>
-      <button id="logBtn" class="primary" type="button">+ Log</button>
+      <button id="logBtn" class="primary go" type="button"><svg class="plus" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg> Log food or drink</button>
     </nav>
   </div>
 
@@ -63,22 +87,26 @@
   <div id="logSheet" class="sheet" hidden>
     <div class="sheet-backdrop" data-close></div>
     <form id="logForm" class="sheet-panel" autocomplete="off" novalidate>
+      <div class="grabber" aria-hidden="true"></div>
       <div class="sheet-head">
         <h2 id="logTitle">Log</h2>
-        <button type="button" class="icon-btn" data-close aria-label="Close">&times;</button>
+        <button type="button" class="icon-btn plain" data-close aria-label="Close"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
       </div>
+      <div class="step-label">When</div>
       <div id="todPills" class="pill-grid" role="radiogroup" aria-label="Time of day"></div>
-      <input id="nameInput" class="field" type="text" placeholder="What did you have?" enterkeyhint="next" maxlength="120">
+      <div class="step-label">What</div>
+      <input id="nameInput" class="field" type="text" placeholder="e.g. 2 eggs + toast" enterkeyhint="next" maxlength="120">
       <div id="suggestions" class="chips scroll-x"></div>
       <div class="kcal-row">
         <input id="kcalInput" class="field kcal" type="text" inputmode="numeric" pattern="[0-9]*" placeholder="kcal" enterkeyhint="done" maxlength="5">
         <label class="star"><input id="presetToggle" type="checkbox"> Save as preset</label>
       </div>
+      <div class="step-label">Type</div>
       <div id="catChips" class="chips wrap" role="radiogroup" aria-label="Category"></div>
       <div id="logError" class="error" hidden></div>
       <div class="sheet-actions">
         <button id="deleteEntryBtn" type="button" class="ghost danger" hidden>Delete</button>
-        <button id="saveEntryBtn" type="submit" class="primary">Add Entry</button>
+        <button id="saveEntryBtn" type="submit" class="primary go">Add Entry</button>
       </div>
     </form>
   </div>
@@ -87,16 +115,17 @@
   <div id="numSheet" class="sheet" hidden>
     <div class="sheet-backdrop" data-close></div>
     <form id="numForm" class="sheet-panel" novalidate>
+      <div class="grabber" aria-hidden="true"></div>
       <div class="sheet-head">
         <h2 id="numTitle">Burned</h2>
-        <button type="button" class="icon-btn" data-close aria-label="Close">&times;</button>
+        <button type="button" class="icon-btn plain" data-close aria-label="Close"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
       </div>
       <p id="numHint" class="hint"></p>
       <input id="numInput" class="field kcal big" type="text" inputmode="numeric" enterkeyhint="done">
       <div id="numError" class="error" hidden></div>
       <div class="sheet-actions">
-        <button id="numClear" type="button" class="ghost">Clear</button>
-        <button type="submit" class="primary">Save</button>
+        <button id="numClear" type="button" class="ghost danger">Clear</button>
+        <button type="submit" class="primary go">Save</button>
       </div>
     </form>
   </div>
@@ -105,14 +134,15 @@
   <div id="menuSheet" class="sheet" hidden>
     <div class="sheet-backdrop" data-close></div>
     <div class="sheet-panel">
+      <div class="grabber" aria-hidden="true"></div>
       <div class="sheet-head">
-        <h2>Menu</h2>
-        <button type="button" class="icon-btn" data-close aria-label="Close">&times;</button>
+        <h2 class="brand"><img src="./icons/icon-192.png" alt="" width="28" height="28"> Cal Pal</h2>
+        <button type="button" class="icon-btn plain" data-close aria-label="Close"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
       </div>
       <div class="menu-list">
-        <button id="openExport" type="button" class="menu-item">Export for AI <span>.txt / .csv</span></button>
+        <button id="openExport" type="button" class="menu-item">Share with Gemini <span>text · .txt · .csv</span></button>
         <button id="backupBtn" type="button" class="menu-item">Back up <span>JSON file</span></button>
-        <label class="menu-item">Restore <span>from JSON file</span>
+        <label class="menu-item">Restore <span>from a backup file</span>
           <input id="restoreInput" type="file" accept="application/json,.json" hidden>
         </label>
         <button id="openPresets" type="button" class="menu-item">Presets <span id="presetCount"></span></button>
@@ -121,7 +151,7 @@
         <p id="restoreText"></p>
         <div class="sheet-actions">
           <button id="restoreCancel" type="button" class="ghost">Cancel</button>
-          <button id="restoreGo" type="button" class="primary">Replace my data</button>
+          <button id="restoreGo" type="button" class="primary stop">Replace my data</button>
         </div>
       </div>
       <p id="storageInfo" class="hint"></p>
@@ -132,16 +162,20 @@
   <div id="exportSheet" class="sheet" hidden>
     <div class="sheet-backdrop" data-close></div>
     <div class="sheet-panel">
+      <div class="grabber" aria-hidden="true"></div>
       <div class="sheet-head">
-        <h2>Export</h2>
-        <button type="button" class="icon-btn" data-close aria-label="Close">&times;</button>
+        <h2>Share with Gemini</h2>
+        <button type="button" class="icon-btn plain" data-close aria-label="Close"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
       </div>
-      <div id="rangeChips" class="chips wrap" role="radiogroup" aria-label="Date range"></div>
+      <div id="rangeChips" class="segmented" role="radiogroup" aria-label="Date range"></div>
+      <div id="rangeMore" class="chips wrap" role="radiogroup" aria-label="Longer ranges" hidden></div>
       <p id="exportInfo" class="hint"></p>
+      <pre id="exportPreview" class="preview"></pre>
+      <button id="shareTxt" type="button" class="primary go">Share text</button>
       <div class="export-actions">
-        <button id="copyTxt" type="button" class="ghost">Copy text</button>
-        <button id="saveTxt" type="button" class="ghost">.txt</button>
-        <button id="saveCsv" type="button" class="primary">.csv</button>
+        <button id="copyTxt" type="button" class="ghost">Copy</button>
+        <button id="saveTxt" type="button" class="ghost">.txt file</button>
+        <button id="saveCsv" type="button" class="ghost">.csv file</button>
       </div>
     </div>
   </div>
@@ -150,11 +184,12 @@
   <div id="presetSheet" class="sheet" hidden>
     <div class="sheet-backdrop" data-close></div>
     <div class="sheet-panel">
+      <div class="grabber" aria-hidden="true"></div>
       <div class="sheet-head">
         <h2>Presets</h2>
-        <button type="button" class="icon-btn" data-close aria-label="Close">&times;</button>
+        <button type="button" class="icon-btn plain" data-close aria-label="Close"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
       </div>
-      <p class="hint">Add one by ticking “Save as preset” when you log. Suggestions also learn from your history.</p>
+      <p class="hint">Add one by ticking “Save as preset” when you log. Suggestions also learn from what you log most.</p>
       <ul id="presetList" class="preset-list"></ul>
     </div>
   </div>
