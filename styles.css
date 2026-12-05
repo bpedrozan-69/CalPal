@@ -274,7 +274,7 @@ h1 { font-family: var(--round); font-size: 21px; font-weight: 700; margin: 0; le
 
 /* ---------- Drawer ---------- */
 .drawer { position: fixed; inset: 0; z-index: 12; }
-.drawer-backdrop { position: absolute; inset: 0; background: var(--backdrop); animation: fade 0.2s ease-out; }
+.drawer-backdrop { position: absolute; inset: 0; background: var(--backdrop); animation: fade 0.26s ease-out; }
 .drawer-panel {
   position: absolute; top: 0; bottom: 0; left: 0; width: min(84vw, 340px);
   background: var(--surface); border-right: 1px solid var(--line);
@@ -286,11 +286,14 @@ h1 { font-family: var(--round); font-size: 21px; font-weight: 700; margin: 0; le
 @keyframes slideOut { to { transform: translateX(-100%); } }
 @keyframes down { to { transform: translateY(100%); } }
 @keyframes fadeOut { to { opacity: 0; } }
-/* Closing: the drawer slides back to the side, sheets drop down. Quick, but you see it go. */
+/* Closing: the drawer glides back to the side, sheets drop down. The panel starts moving at once
+   and eases to a stop (no sudden yank), and the dimming fades out over the same time. */
 .drawer.closing, .sheet.closing { pointer-events: none; }
-.drawer.closing .drawer-panel { animation: slideOut 0.22s cubic-bezier(.4,0,1,1) forwards; }
-.sheet.closing .sheet-panel { animation: down 0.22s cubic-bezier(.4,0,1,1) forwards; }
-.drawer.closing .drawer-backdrop, .sheet.closing .sheet-backdrop { animation: fadeOut 0.22s ease-in forwards; }
+.drawer-panel, .sheet-panel { will-change: transform; }
+.drawer.closing .drawer-panel { animation: slideOut 0.34s cubic-bezier(.32,.72,0,1) forwards; }
+.sheet.closing .sheet-panel { animation: down 0.28s cubic-bezier(.32,.72,0,1) forwards; }
+.drawer.closing .drawer-backdrop { animation: fadeOut 0.34s ease-out forwards; }
+.sheet.closing .sheet-backdrop { animation: fadeOut 0.28s ease-out forwards; }
 .drawer-head { display: flex; align-items: center; gap: 10px; }
 .drawer-head img { border-radius: 9px; }
 .drawer-head .brand { flex: 1; font-family: var(--round); font-size: 20px; font-weight: 700; }
@@ -468,7 +471,7 @@ h2 { font-family: var(--round); font-size: 20px; margin: 0; font-weight: 700; }
 .icon-btn-pick[aria-checked="true"] { background: color-mix(in srgb, var(--tint) 22%, transparent) !important; border-color: var(--tint) !important; color: var(--tint) !important; }
 
 /* ---------- Progress ---------- */
-.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
 .stat { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; min-width: 0; }
 .stat-val { font-family: var(--round); font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; white-space: nowrap; }
 .stat-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
@@ -524,7 +527,9 @@ h2 { font-family: var(--round); font-size: 20px; margin: 0; font-weight: 700; }
 [data-theme="light"] .group h3 .tod::before { background: color-mix(in srgb, var(--tint) 85%, #000); }
 .tool { border-color: color-mix(in srgb, var(--tint) 22%, var(--line)); }
 .tool.wide { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: flex-start; gap: 12px; min-height: 64px; }
-.tags-preview { margin-left: auto; display: flex; gap: 4px; }
+/* As many starred tiles as fit on one line (longer words in Spanish/French leave room for fewer). */
+.tags-preview { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; height: 26px; overflow: hidden; min-width: 0; flex: 1; }
+.tool.wide .tool-ico { flex: none; }
 .row-ico.mini { width: 26px; height: 26px; border-radius: 8px; }
 .page-link[aria-current="page"] .ico { color: var(--tint); }
 
@@ -562,7 +567,43 @@ h2 { font-family: var(--round); font-size: 20px; margin: 0; font-weight: 700; }
 @keyframes enterRight { from { opacity: 0; transform: translateX(18px); } }
 @keyframes enterLeft { from { opacity: 0; transform: translateX(-18px); } }
 @keyframes enterUp { from { opacity: 0; transform: translateY(16px); } }
+/* Coming from the drawer the drawer itself is the motion, so the page only fades in under it. */
+.page.enter-fade { animation: fade 0.3s ease-out; }
 .page.enter-right { animation: enterRight 0.22s cubic-bezier(.2,.8,.2,1); }
 .page.enter-left { animation: enterLeft 0.22s cubic-bezier(.2,.8,.2,1); }
 .dock.enter-up { animation: enterUp 0.22s cubic-bezier(.2,.8,.2,1); }
-@media (prefers-reduced-motion: reduce) { .page.enter-right, .page.enter-left, .dock.enter-up { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .page.enter-right, .page.enter-left, .page.enter-fade, .dock.enter-up { animation: none; } }
+
+/* ---------- v6: morning nudge ---------- */
+.nudge {
+  display: flex; align-items: center; gap: 10px; margin: 8px 0 10px; padding: 8px 6px 8px 12px;
+  background: color-mix(in srgb, var(--burned) 13%, var(--surface)); border: 1px solid color-mix(in srgb, var(--burned) 30%, transparent);
+  border-radius: 14px; font-size: 14px; line-height: 1.35;
+}
+.nudge[hidden] { display: none; }
+.nudge-ico { color: var(--burned); flex: none; display: grid; place-items: center; }
+.nudge-text { flex: 1; min-width: 0; }
+.nudge-actions { display: flex; align-items: center; flex: none; }
+.nudge-btn {
+  min-height: 36px; padding: 0 14px; border: 0; border-radius: 10px;
+  background: var(--btn); color: var(--btn-ink); font-weight: 650; font-size: 14px;
+}
+.nudge-x { width: 40px; height: 40px; border: 0; background: none; color: var(--muted); display: grid; place-items: center; padding: 0; }
+
+/* ---------- v6: streak ---------- */
+.streak { display: flex; align-items: center; gap: 12px; padding: 12px 14px; }
+.streak-art { flex: none; width: 52px; height: 52px; display: grid; place-items: center; }
+.streak-art svg { display: block; overflow: visible; }
+.streak-art.lit path { fill: #F08A2E; }
+.streak-art.lit path.flame-core { fill: #FFD36B; }
+.streak-art.lit svg { filter: drop-shadow(0 0 10px color-mix(in srgb, #F08A2E 45%, transparent)); transform-origin: 50% 100%; animation: flicker 2.6s ease-in-out infinite; }
+@keyframes flicker { 0%, 100% { transform: scale(1, 1); } 40% { transform: scale(0.97, 1.04); } 70% { transform: scale(1.02, 0.98); } }
+.streak-art.out path, .streak-art.out circle { fill: color-mix(in srgb, var(--muted) 55%, transparent); }
+.streak-art.out .ash { fill: color-mix(in srgb, var(--muted) 80%, transparent); }
+.streak-text { flex: 1; min-width: 0; }
+.streak-n { font-family: var(--round); font-size: 22px; font-weight: 700; line-height: 1.15; }
+.streak.out .streak-n { color: var(--muted); }
+.streak-sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
+.streak-best { flex: none; text-align: right; font-weight: 650; font-size: 15px; }
+.label .key-burned { height: 3px; border-radius: 2px; margin-bottom: 3px; }
+@media (prefers-reduced-motion: reduce) { .streak-art.lit svg { animation: none; } }

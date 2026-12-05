@@ -42,13 +42,21 @@
       </div>
 
       <div id="backupBanner" class="banner" hidden>
-        <span>No backup in 7+ days</span>
+        <span>No backup in 30+ days</span>
         <button id="bannerBackup" type="button" class="link-btn">Back up now</button>
       </div>
     </header>
 
     <!-- Page: Today -->
     <main id="todayPage" class="page">
+      <div id="burnNudge" class="nudge" hidden>
+        <span class="nudge-ico" data-icon="flame" data-size="18"></span>
+        <span id="nudgeText" class="nudge-text"></span>
+        <span class="nudge-actions">
+          <button id="nudgeUpdate" type="button" class="nudge-btn">Update</button>
+          <button id="nudgeDismiss" type="button" class="nudge-x" aria-label="Dismiss" data-icon="close" data-size="18"></button>
+        </span>
+      </div>
       <section class="card balance" aria-label="Energy balance">
         <div class="metrics">
           <div class="metric">
@@ -80,6 +88,7 @@
 
     <!-- Page: Progress -->
     <main id="progressPage" class="page progress" hidden>
+      <section id="streakCard" class="streak card" aria-live="polite"></section>
       <div id="progRange" class="segmented three" role="radiogroup" aria-label="Range"></div>
       <div id="progStats" class="stats"></div>
       <section class="chart-card card">
@@ -157,9 +166,17 @@
         <span class="setting-name">Appearance</span>
         <div id="themeSeg" class="segmented three small" role="radiogroup" aria-label="Appearance"></div>
       </div>
+      <div class="setting">
+        <span class="setting-name">Language</span>
+        <div id="langSeg" class="segmented three small" role="radiogroup" aria-label="Language"></div>
+      </div>
       <label class="setting toggle">
         <span class="setting-name">Own time for each item<small>when logging several at once</small></span>
         <input id="multiTimeToggle" type="checkbox">
+      </label>
+      <label class="setting toggle">
+        <span class="setting-name">Morning burn reminder<small>update yesterday’s burned once the day is over</small></span>
+        <input id="burnNudgeToggle" type="checkbox">
       </label>
 
       <p id="storageInfo" class="hint small"></p>
@@ -258,7 +275,7 @@
       </div>
       <p class="hint">Starred tags show first when you log. The rest sit under “More”.</p>
       <ul id="tagList" class="tag-list"></ul>
-      <button id="newTagBtn" type="button" class="primary"><span data-icon="plus" data-size="20"></span> New type</button>
+      <button id="newTagBtn" type="button" class="primary"><span data-icon="plus" data-size="20"></span> New tag</button>
     </div>
   </div>
 
@@ -290,6 +307,7 @@
   <div id="vpProbe" aria-hidden="true"></div>
   <div id="safeProbe" aria-hidden="true"></div>
 
+  <script src="./i18n.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>

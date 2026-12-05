@@ -3,9 +3,9 @@
 /* Cal Pal: everything lives in one localStorage key. No network, no accounts. */
 
 const STORE_KEY = 'calpal';
-const SCHEMA = 4;
+const SCHEMA = 5;
 const DAY_START_HOUR = 4; // the day ends at 4 AM: 00:00-03:59 belongs to the previous date
-const BACKUP_DAYS = 7;
+const BACKUP_DAYS = 30; // remind after this many days without a backup
 const NEAR_MAINTENANCE = 200; // net above -200 kcal counts as "near maintenance" (amber)
 
 const BUCKETS = [
@@ -37,7 +37,8 @@ const DEFAULT_TAGS = [
   { id: 't-fast', name: 'Fast food', icon: 'fries', color: '#F26B5B', pinned: true },
   { id: 't-burgers', name: 'Burgers', icon: 'burger', color: '#C08457', pinned: false },
   { id: 't-pizza', name: 'Pizza', icon: 'pizza', color: '#E8875B', pinned: false },
-  // drinks
+  // drinks (Drinks is the catch-all for anything that isn't below)
+  { id: 't-drinks', name: 'Drinks', icon: 'cupStraw', color: '#7FB3E0', pinned: false },
   { id: 't-coffee', name: 'Coffee & tea', icon: 'coffee', color: '#B89A7A', pinned: true },
   { id: 't-water', name: 'Water', icon: 'droplet', color: '#4FB6F0', pinned: true },
   { id: 't-soda', name: 'Soda', icon: 'can', color: '#6F8FE8', pinned: false },
@@ -132,8 +133,14 @@ function bucketForHour(h) {
   if (h < 21) return 'Evening';
   return 'Night';
 }
-const fmtDay = (iso, opts) => dateOf(iso).toLocaleDateString('en-US', opts);
+// On screen: dates in the chosen language. Exports: always English (the Gemini coach reads them).
+const fmtDay = (iso, opts) => dateOf(iso).toLocaleDateString(LOCALE, opts);
 const fmtLong = (iso) => fmtDay(iso, { month: 'short', day: 'numeric', year: 'numeric' });
+const fmtDayEn = (iso, opts) => dateOf(iso).toLocaleDateString('en-US', opts);
+const fmtLongEn = (iso) => fmtDayEn(iso, { month: 'short', day: 'numeric', year: 'numeric' });
+// Built-in tag names are stored in English; show them in the chosen language. Custom tags stay as typed.
+const tagLabel = (name) => (name ? t(name) : name);
+const cap = (x) => (x ? x[0].toUpperCase() + x.slice(1) : x);
 
 /* ---------- Numbers ---------- */
 
@@ -237,7 +244,7 @@ function freshState() {
     exercise: {}, // reserved: { "YYYY-MM-DD": [{ type, minutes, kcal }] } — no UI yet
     presets: DEFAULT_PRESETS.map((p) => ({ ...p })),
     tags: DEFAULT_TAGS.map((t) => ({ ...t })),
-    settings: { theme: 'system', multiTime: false },
+    settings: { theme: 'system', multiTime: false, burnNudge: true, lang: 'en' },
     meta: { createdAt: Date.now(), lastBackupAt: 0, lastExportAt: 0 },
   };
 }
@@ -285,6 +292,18 @@ const MIGRATIONS = {
       .map((t) => (t.custom ? t : { ...t, pinned: false, custom: true }));
     return { ...s, schema: 4, entries, presets, tags: [...DEFAULT_TAGS.map((t) => ({ ...t })), ...keep] };
   },
+  // v5 (Cal Pal v6): a general "Drinks" tag. Leftover entries on the old "Drink" tag move to it.
+  5: (s) => {
+    const entries = s.entries.map((e) => (e.category === 'Drink' ? { ...e, category: 'Drinks' } : e));
+    const presets = (s.presets || []).map((p) => (p.category === 'Drink' ? { ...p, category: 'Drinks' } : p));
+    let tags = (s.tags || []).filter((t) => !(t.name === 'Drink' && t.id === 't-drink'));
+    if (!tags.some((t) => t.name === 'Drinks')) {
+      const drinks = DEFAULT_TAGS.find((t) => t.name === 'Drinks');
+      const at = tags.findIndex((t) => t.name === 'Coffee & tea');
+      tags = at >= 0 ? [...tags.slice(0, at), { ...drinks }, ...tags.slice(at)] : [...tags, { ...drinks }];
+    }
+    return { ...s, schema: 5, entries, presets, tags, settings: { burnNudge: true, ...(s.settings || {}) } };
+  },
 };
 
 function migrate(raw) {
@@ -295,7 +314,7 @@ function migrate(raw) {
   while (v < SCHEMA) { v += 1; s = MIGRATIONS[v](s); }
   s.entries = s.entries.filter((e) => e && /^\d{4}-\d{2}-\d{2}$/.test(e.date) && Number.isFinite(+e.calories))
     .map((e) => ({ ...e, id: e.id || uid(), calories: Math.round(+e.calories), name: String(e.name || '') }));
-  s.settings = { theme: 'system', multiTime: false, ...(s.settings || {}) };
+  s.settings = { theme: 'system', multiTime: false, burnNudge: true, lang: 'en', ...(s.settings || {}) };
   if (!Array.isArray(s.tags) || !s.tags.length) s.tags = DEFAULT_TAGS.map((t) => ({ ...t }));
   return s;
 }
@@ -317,7 +336,7 @@ function save() {
     localStorage.setItem(STORE_KEY, JSON.stringify(state));
     return true;
   } catch (err) {
-    toast('Could not save: storage is full. Back up now.');
+    toast(t('Could not save: storage is full. Back up now.'));
     return false;
   }
 }
@@ -392,7 +411,7 @@ function render() {
   document.querySelectorAll('.page-link').forEach((b) => b.setAttribute('aria-current', b.dataset.page === page ? 'page' : 'false'));
 
   if (!onToday) {
-    $('dayTitle').textContent = 'Progress';
+    $('dayTitle').textContent = t('Progress');
     renderProgress();
     renderBanner();
     return;
@@ -401,12 +420,12 @@ function render() {
   const eaten = eatenOn(selected);
   const burned = state.dailyBurned[selected];
   const diff = daysBetween(selected, today);
-  $('dayTitle').textContent = diff === 0 ? 'Today' : diff === 1 ? 'Yesterday' : fmtDay(selected, { weekday: 'long' });
+  $('dayTitle').textContent = diff === 0 ? t('Today') : diff === 1 ? t('Yesterday') : cap(fmtDay(selected, { weekday: 'long' }));
   $('daySub').textContent = fmtDay(selected, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
 
   $('eaten').textContent = fmtInt(eaten);
   const bEl = $('burned');
-  bEl.textContent = burned != null ? fmtInt(burned) : 'Add';
+  bEl.textContent = burned != null ? fmtInt(burned) : t('Add');
   bEl.className = 'num' + (burned != null ? '' : ' add');
   const nEl = $('net');
   const meter = $('meterRow');
@@ -419,7 +438,7 @@ function render() {
     const pct = burned > 0 ? Math.round((eaten / burned) * 100) : 100;
     fill.style.width = `${Math.min(100, pct)}%`;
     fill.className = 'meter-fill ' + netClass(net);
-    $('meterText').textContent = `${pct}% of burned`;
+    $('meterText').textContent = t('{n}% of burned', { n: pct });
   } else {
     nEl.textContent = '–';
     nEl.className = 'num muted';
@@ -446,7 +465,7 @@ function renderWeight() {
     v.className = 'weight-val';
     m.textContent = `· ${fmtDay(last.date, { month: 'short', day: 'numeric' })}`;
   } else {
-    v.textContent = 'Add';
+    v.textContent = t('Add');
     v.className = 'weight-val add';
     m.textContent = '';
   }
@@ -461,12 +480,12 @@ function renderFeed(flashIds = []) {
   const list = entriesFor(selected);
   if (!list.length) {
     feed.append(el('p', { class: 'empty' }, daysBetween(selected, logicalToday()) === 0
-      ? 'Nothing logged yet. Your first meal goes here.'
-      : 'Nothing logged on this day.'));
+      ? t('Nothing logged yet. Your first meal goes here.')
+      : t('Nothing logged on this day.')));
     // A brand-new install (or a re-added home-screen app) starts empty: offer the backup right here.
     if (!state.entries.length) {
       feed.append(el('button', { type: 'button', class: 'restore-cta', id: 'emptyRestore',
-        onclick: () => { openDrawer(); $('restoreInput').click(); } }, icon('restore', 18), 'Restore from a backup'));
+        onclick: () => { openDrawer(); $('restoreInput').click(); } }, icon('restore', 18), t('Restore from a backup')));
     }
     return;
   }
@@ -475,13 +494,13 @@ function renderFeed(flashIds = []) {
     if (!items.length) continue;
     const sum = items.reduce((a, e) => a + e.calories, 0);
     feed.append(el('section', { class: 'group' },
-      el('h3', {}, el('span', { class: 'tod', style: `--tint:${TOD_COLORS[BUCKETS.indexOf(b)]}` }, b.name), el('span', { class: 'tnum' }, `${fmtInt(sum)} kcal`)),
+      el('h3', {}, el('span', { class: 'tod', style: `--tint:${TOD_COLORS[BUCKETS.indexOf(b)]}` }, t(b.name)), el('span', { class: 'tnum' }, `${fmtInt(sum)} kcal`)),
       el('div', { class: 'group-list' }, items.map((e) => {
-        const row = el('button', { class: 'row', type: 'button', 'data-id': e.id, 'aria-label': `${nameWithQty(e)}, ${e.calories} kcal. Swipe left to delete.` },
+        const row = el('button', { class: 'row', type: 'button', 'data-id': e.id, 'aria-label': `${nameWithQty(e)}, ${e.calories} kcal. ${t('Swipe left to delete.')}` },
           tagTile(e.category),
           el('span', { class: 'row-text' },
             el('span', { class: 'row-name' }, e.name, qtyOf(e) > 1 ? el('span', { class: 'qty-badge tnum' }, `× ${qtyOf(e)}`) : null),
-            el('span', { class: 'row-cat' }, e.category)),
+            el('span', { class: 'row-cat' }, tagLabel(e.category))),
           el('span', { class: 'row-kcal' }, fmtInt(e.calories)));
         attachSwipe(row, () => openLog(e), () => deleteEntry(e.id));
         return el('div', { class: 'row-wrap' + (flashIds.includes(e.id) ? ' flash' : '') }, row);
@@ -542,9 +561,9 @@ function renderStrip() {
     const d = dateOf(iso);
     strip.append(el('button', {
       class: 'day' + (iso === selected ? ' sel' : '') + (iso === today ? ' today' : ''),
-      type: 'button', 'aria-label': fmtLong(iso) + (iso === today ? ' (today)' : ''), 'aria-pressed': iso === selected ? 'true' : 'false',
+      type: 'button', 'aria-label': fmtLong(iso) + (iso === today ? ` (${t('Today')})` : ''), 'aria-pressed': iso === selected ? 'true' : 'false',
       onclick: () => selectDate(iso),
-    }, el('small', {}, d.toLocaleDateString('en-US', { weekday: 'short' })),
+    }, el('small', {}, d.toLocaleDateString(LOCALE, { weekday: 'short' }).replace('.', '')),
        el('b', {}, String(d.getDate())), el('i', { class: dayDot(iso) })));
   }
   const sel = strip.querySelector('.sel');
@@ -562,6 +581,7 @@ function selectDate(iso) {
 
 function goPage(p) {
   const changed = p !== page;
+  const viaDrawer = topSheet() === $('drawer');
   page = p;
   closeSheet();
   render();
@@ -570,9 +590,10 @@ function goPage(p) {
   onPageScroll();
   // A short slide-and-fade: Progress comes in from the right, Today from the left.
   if (changed && !reduceMotion()) {
-    el.classList.remove('enter-left', 'enter-right');
+    el.classList.remove('enter-left', 'enter-right', 'enter-fade');
     void el.offsetWidth; // restart the animation
-    el.classList.add(p === 'progress' ? 'enter-right' : 'enter-left');
+    // From the drawer, the drawer sliding away is the motion: two slides at once looked messy.
+    el.classList.add(viaDrawer ? 'enter-fade' : p === 'progress' ? 'enter-right' : 'enter-left');
     if (p === 'today') { $('dock').classList.remove('enter-up'); void $('dock').offsetWidth; $('dock').classList.add('enter-up'); }
   }
 }
@@ -588,11 +609,30 @@ $('progressPage').addEventListener('scroll', onPageScroll, { passive: true });
 /* ---------- Backup reminder + persistent storage ---------- */
 
 function lastSafeAt() {
-  return Math.max(state.meta.lastBackupAt || 0, state.meta.lastExportAt || 0, state.meta.createdAt || 0);
+  // Only a real backup counts: an export can't be restored.
+  return Math.max(state.meta.lastBackupAt || 0, state.meta.createdAt || 0);
+}
+// Morning nudge: yesterday's burn is only final once the day is over, so offer to update it.
+// Shows on Today until 2 PM, once per day, only if yesterday has something logged.
+function renderNudge() {
+  const y = addDays(logicalToday(), -1);
+  const hour = new Date().getHours();
+  const morning = hour >= 4 && hour < 14;
+  const had = entriesFor(y).length > 0 || state.dailyBurned[y] != null;
+  const show = !!state.settings.burnNudge && morning && had && state.settings.burnNudgeDone !== y
+    && page === 'today' && selected === logicalToday();
+  $('burnNudge').hidden = !show;
+  if (show) {
+    const b = state.dailyBurned[y];
+    $('nudgeText').textContent = b != null
+      ? t('Yesterday you burned {n} kcal. Update it now the day is over?', { n: fmtInt(b) })
+      : t('Add yesterday’s burned calories now the day is over?');
+  }
 }
 function renderBanner() {
   const stale = Date.now() - lastSafeAt() > BACKUP_DAYS * 86400000;
   $('backupBanner').hidden = !(stale && state.entries.length > 0);
+  renderNudge();
 }
 
 async function askPersist() {
@@ -607,10 +647,10 @@ async function storageInfo() {
   const p = navigator.storage && navigator.storage.persisted ? await navigator.storage.persisted().catch(() => null) : null;
   const last = Math.max(state.meta.lastBackupAt || 0, state.meta.lastExportAt || 0);
   const parts = [
-    p === true ? 'Storage: persistent.' : p === false ? 'Storage: not persistent yet.' : 'Storage: unknown.',
-    isStandalone() ? 'Running from home screen.' : 'Tip: add to Home Screen so iOS keeps your data.',
-    last ? `Last backup/export: ${new Date(last).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}.` : 'No backup yet.',
-    `${state.entries.length} entries.`,
+    t(p === true ? 'Storage: persistent.' : p === false ? 'Storage: not persistent yet.' : 'Storage: unknown.'),
+    t(isStandalone() ? 'Running from home screen.' : 'Tip: add to Home Screen so iOS keeps your data.'),
+    last ? t('Last backup/export: {date}.', { date: new Date(last).toLocaleDateString(LOCALE, { month: 'short', day: 'numeric' }) }) : t('No backup yet.'),
+    t('{n} entries.', { n: state.entries.length }),
   ];
   if (window.caches) {
     const v = (await caches.keys().catch(() => [])).filter((k) => k.startsWith('kcal-v')).sort((a, b) => parseInt(a.slice(6), 10) - parseInt(b.slice(6), 10)).pop();
@@ -625,7 +665,7 @@ async function storageInfo() {
 
 let sheetStack = [];
 const topSheet = () => sheetStack[sheetStack.length - 1] || null;
-const CLOSE_MS = 220;
+const CLOSE_MS = { drawer: 340, sheet: 280 }; // match the closing animations in styles.css
 const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 function showLayer(s) {
   clearTimeout(s._closeT);
@@ -637,7 +677,7 @@ function hideLayer(s, animate = true) {
   clearTimeout(s._closeT);
   if (!animate || reduceMotion() || s.hidden) { s.classList.remove('closing'); s.hidden = true; return; }
   s.classList.add('closing');
-  s._closeT = setTimeout(() => { s.classList.remove('closing'); s.hidden = true; }, CLOSE_MS);
+  s._closeT = setTimeout(() => { s.classList.remove('closing'); s.hidden = true; }, s.id === 'drawer' ? CLOSE_MS.drawer : CLOSE_MS.sheet);
 }
 // stack: open on top of the current layer, which comes back when this one closes
 // (Share, Presets and Tags opened from the drawer return to the drawer).
@@ -682,6 +722,8 @@ if (window.visualViewport) {
 function openDrawer() {
   $('restoreConfirm').hidden = true;
   $('multiTimeToggle').checked = !!state.settings.multiTime;
+  $('burnNudgeToggle').checked = state.settings.burnNudge !== false;
+  renderLangSeg();
   renderThemeSeg();
   storageInfo();
   // A peek at the starred tags, in their own colours.
@@ -710,8 +752,8 @@ const multiTime = () => !!state.settings.multiTime && !editing;
 
 function renderTod() {
   const cur = multiTime() ? activeItem().tod : form.tod;
-  $('todLabel').textContent = multiTime() && form.items.length > 1 ? `When · item ${form.active + 1}` : 'When';
-  radioGroup($('todPills'), BUCKETS.map((b) => ({ value: b.name, label: [b.short, el('small', {}, b.hours)] })), cur, (v) => {
+  $('todLabel').textContent = multiTime() && form.items.length > 1 ? t('When · item {n}', { n: form.active + 1 }) : t('When');
+  radioGroup($('todPills'), BUCKETS.map((b) => ({ value: b.name, label: [t(b.short), el('small', {}, b.hours)] })), cur, (v) => {
     if (multiTime()) activeItem().tod = v; else form.tod = v;
     renderTod();
   });
@@ -723,7 +765,7 @@ function renderCats() {
   const rest = state.tags.filter((t) => !t.pinned);
   // Keep a chosen "More" tag visible even when the list is folded.
   const shown = form.showAllTags ? state.tags : [...pinned, ...rest.filter((t) => t.name === cur)];
-  const items = shown.map((t) => ({ value: t.name, label: [tagTile(t.name, 'ico-tint', 18), t.name], cls: 'chip cat' }));
+  const items = shown.map((t) => ({ value: t.name, label: [tagTile(t.name, 'ico-tint', 18), tagLabel(t.name)], cls: 'chip cat' }));
   radioGroup($('catChips'), items, cur, (v) => {
     activeItem().cat = v;
     $('logError').hidden = true;
@@ -735,32 +777,32 @@ function renderCats() {
   if (form.showAllTags) fold.classList.add('open');
   if (rest.length) {
     $('catChips').append(el('button', { type: 'button', class: 'chip ghost-chip', onclick: () => { form.showAllTags = !form.showAllTags; renderCats(); } },
-      form.showAllTags ? 'Less' : `More (${rest.length})`, fold));
+      form.showAllTags ? t('Less') : t('More ({n})', { n: rest.length }), fold));
   }
-  $('catChips').append(el('button', { type: 'button', class: 'chip ghost-chip', onclick: () => openTagEditor(true) }, icon('plus', 16), 'New tag'));
+  $('catChips').append(el('button', { type: 'button', class: 'chip ghost-chip', onclick: () => openTagEditor(true) }, icon('plus', 16), t('New tag')));
 }
 
 function itemRow(it, i) {
   const active = i === form.active;
-  const name = el('input', { class: 'field item-name', type: 'text', placeholder: i === 0 ? 'e.g. 2 eggs + toast' : 'Next item', maxlength: '120', enterkeyhint: 'next', value: it.name, 'aria-label': `Item ${i + 1} name` });
-  const kcal = el('input', { class: 'field item-kcal', type: 'text', inputmode: 'numeric', pattern: '[0-9]*', placeholder: 'kcal', maxlength: '5', enterkeyhint: 'done', value: it.kcal, 'aria-label': `Item ${i + 1} kcal` });
+  const name = el('input', { class: 'field item-name', type: 'text', placeholder: i === 0 ? t('e.g. 2 eggs + toast') : t('Next item'), maxlength: '120', enterkeyhint: 'next', value: it.name, 'aria-label': t('Item {n} name', { n: i + 1 }) });
+  const kcal = el('input', { class: 'field item-kcal', type: 'text', inputmode: 'numeric', pattern: '[0-9]*', placeholder: 'kcal', maxlength: '5', enterkeyhint: 'done', value: it.kcal, 'aria-label': t('Item {n} kcal', { n: i + 1 }) });
   name.addEventListener('focus', () => setActive(i));
   kcal.addEventListener('focus', () => setActive(i));
   name.addEventListener('input', () => { it.name = name.value; renderSuggestions(); });
   name.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); kcal.focus(); } });
   kcal.addEventListener('input', () => {
     kcal.value = kcal.value.replace(/\D/g, '').slice(0, 5); it.kcal = kcal.value;
-    const t = kcal.closest('.item-wrap') && kcal.closest('.item-wrap').querySelector('.qty-total');
-    if (t && (it.qty || 1) > 1) t.textContent = it.kcal !== '' ? `${fmtInt(parseInt(it.kcal, 10) * it.qty)} kcal total` : 'kcal is for one';
+    const tot = kcal.closest('.item-wrap') && kcal.closest('.item-wrap').querySelector('.qty-total');
+    if (tot && (it.qty || 1) > 1) tot.textContent = it.kcal !== '' ? t('{n} kcal total', { n: fmtInt(parseInt(it.kcal, 10) * it.qty) }) : t('kcal is for one');
   });
   kcal.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); kcal.blur(); } });
   const tile = it.cat ? tagTile(it.cat, 'row-ico small', 18) : el('span', { class: 'row-ico small empty-tile' }, icon('tag', 18));
   const kids = [
-    el('button', { type: 'button', class: 'item-tag', 'aria-label': `Item ${i + 1} tag: ${it.cat || 'not set'}`, onclick: () => setActive(i) }, tile),
+    el('button', { type: 'button', class: 'item-tag', 'aria-label': t('Item {n} tag: {tag}', { n: i + 1, tag: it.cat ? tagLabel(it.cat) : t('not set') }), onclick: () => setActive(i) }, tile),
     name, kcal,
   ];
   if (form.items.length > 1) {
-    kids.push(el('button', { type: 'button', class: 'item-del', 'aria-label': `Remove item ${i + 1}`, onclick: () => removeItem(i) }, icon('close', 16)));
+    kids.push(el('button', { type: 'button', class: 'item-del', 'aria-label': t('Remove item {n}', { n: i + 1 }), onclick: () => removeItem(i) }, icon('close', 16)));
   }
   const row = el('div', { class: 'item' + (active ? ' active' : ''), 'data-i': String(i) }, ...kids);
   return el('div', { class: 'item-wrap' }, row, qtyLine(it, i));
@@ -772,23 +814,23 @@ function qtyLine(it, i) {
   const qty = it.qty || 1;
   if (qty === 1 && !it.showQty) {
     return el('button', { type: 'button', class: 'qty-link', hidden: i !== form.active ? '' : null,
-      onclick: () => { it.showQty = true; setActive(i); renderItems(); } }, '× How many?');
+      onclick: () => { it.showQty = true; setActive(i); renderItems(); } }, t('× How many?'));
   }
   const total = it.kcal !== '' ? parseInt(it.kcal, 10) * qty : null;
   const set = (n) => { it.qty = Math.max(1, Math.min(99, n)); renderItems(); };
   return el('div', { class: 'qty-line' },
-    el('span', { class: 'qty-label' }, 'How many'),
-    el('button', { type: 'button', class: 'qty-btn', 'aria-label': 'One less', disabled: qty <= 1 ? '' : null, onclick: () => set(qty - 1) }, '−'),
+    el('span', { class: 'qty-label' }, t('How many')),
+    el('button', { type: 'button', class: 'qty-btn', 'aria-label': t('One less'), disabled: qty <= 1 ? '' : null, onclick: () => set(qty - 1) }, '−'),
     el('span', { class: 'qty-n tnum', 'aria-live': 'polite' }, String(qty)),
-    el('button', { type: 'button', class: 'qty-btn', 'aria-label': 'One more', onclick: () => set(qty + 1) }, '+'),
-    el('span', { class: 'qty-total tnum' }, qty > 1 ? (total != null ? `${fmtInt(total)} kcal total` : 'kcal is for one') : ''));
+    el('button', { type: 'button', class: 'qty-btn', 'aria-label': t('One more'), onclick: () => set(qty + 1) }, '+'),
+    el('span', { class: 'qty-total tnum' }, qty > 1 ? (total != null ? t('{n} kcal total', { n: fmtInt(total) }) : t('kcal is for one')) : ''));
 }
 
 function renderItems(focus = false) {
   const list = $('itemList');
   list.replaceChildren(...form.items.map(itemRow));
   const n = form.items.length;
-  $('saveEntryBtn').textContent = editing ? (n > 1 ? `Save + add ${n - 1}` : 'Save') : n > 1 ? `Add ${n} entries` : 'Add Entry';
+  $('saveEntryBtn').textContent = editing ? (n > 1 ? t('Save + add {n}', { n: n - 1 }) : t('Save')) : n > 1 ? t('Add {n} entries', { n }) : t('Add Entry');
   $('presetToggle').checked = !!activeItem().preset;
   if (focus) list.querySelector(`.item[data-i="${form.active}"] .item-name`).focus();
 }
@@ -889,7 +931,7 @@ function openLog(entry = null) {
     active: 0,
     showAllTags: false,
   };
-  $('logTitle').textContent = entry ? 'Edit entry' : `Log · ${daysBetween(selected, logicalToday()) === 0 ? 'Today' : fmtDay(selected, { month: 'short', day: 'numeric' })}`;
+  $('logTitle').textContent = entry ? t('Edit entry') : t('Log · {day}', { day: daysBetween(selected, logicalToday()) === 0 ? t('Today') : fmtDay(selected, { month: 'short', day: 'numeric' }) });
   $('deleteEntryBtn').hidden = !entry;
   $('logError').hidden = true;
   renderTod(); renderItems(); renderCats(); renderSuggestions();
@@ -912,8 +954,8 @@ $('logForm').addEventListener('submit', (e) => {
   const many = form.items.length > 1;
   for (let i = 0; i < form.items.length; i++) {
     const it = form.items[i];
-    const label = many ? `Item ${i + 1}: ` : '';
-    const say = (t) => logError(many ? label + t : t[0].toUpperCase() + t.slice(1), i);
+    const label = many ? t('Item {n}: ', { n: i + 1 }) : '';
+    const say = (m) => { const x = t(m); logError(many ? label + x : cap(x), i); };
     if (!it.name.trim()) return say('add a name.');
     if (it.kcal === '') return say('add calories (0 is fine).');
     if (!it.cat) return say('pick a tag.');
@@ -966,7 +1008,7 @@ function deleteEntry(id) {
   const [removed] = state.entries.splice(i, 1);
   save();
   render();
-  toast(`Deleted “${removed.name}”`, 'Undo', () => {
+  toast(t('Deleted “{name}”', { name: removed.name }), t('Undo'), () => {
     state.entries.splice(Math.min(i, state.entries.length), 0, removed);
     save();
     selected = removed.date;
@@ -993,25 +1035,27 @@ function hideToast() { $('toast').hidden = true; clearTimeout(toastTimer); }
 /* ---------- Burned + weight ---------- */
 
 let numMode = null;
-function openNum(mode) {
+let numDate = null;
+function openNum(mode, date = selected) {
   numMode = mode;
+  numDate = date;
   const i = $('numInput');
-  const day = fmtDay(selected, { month: 'short', day: 'numeric' });
+  const day = fmtDay(date, { month: 'short', day: 'numeric' });
   if (mode === 'burned') {
-    $('numTitle').textContent = `Burned · ${day}`;
-    $('numHint').textContent = 'Total from Google Health / Fitbit (kcal).';
+    $('numTitle').textContent = t('Burned · {day}', { day });
+    $('numHint').textContent = t('Total from Google Health / Fitbit (kcal).');
     i.inputMode = 'numeric';
     i.placeholder = 'kcal';
-    i.value = state.dailyBurned[selected] != null ? String(state.dailyBurned[selected]) : '';
+    i.value = state.dailyBurned[date] != null ? String(state.dailyBurned[date]) : '';
   } else {
-    $('numTitle').textContent = `Weigh-in · ${day}`;
-    const last = lastWeight(selected);
-    $('numHint').textContent = (last && last.date !== selected
-      ? `Last: ${fmtKg(last.kg)} kg on ${fmtDay(last.date, { month: 'short', day: 'numeric' })}. ` : '')
-      + `Goal ${GOAL_LOW}–${GOAL_HIGH} kg. One weigh-in per day, best in the morning.`;
+    $('numTitle').textContent = t('Weigh-in · {day}', { day });
+    const last = lastWeight(date);
+    $('numHint').textContent = (last && last.date !== date
+      ? t('Last: {kg} kg on {date}. ', { kg: fmtKg(last.kg), date: fmtDay(last.date, { month: 'short', day: 'numeric' }) }) : '')
+      + t('Goal {lo}–{hi} kg. One weigh-in per day, best in the morning.', { lo: GOAL_LOW, hi: GOAL_HIGH });
     i.inputMode = 'decimal';
     i.placeholder = last ? fmtKg(last.kg) : 'kg';
-    i.value = state.weights[selected] != null ? fmtKg(state.weights[selected]) : '';
+    i.value = state.weights[date] != null ? fmtKg(state.weights[date]) : '';
   }
   $('numError').hidden = true;
   openSheet('numSheet');
@@ -1019,6 +1063,9 @@ function openNum(mode) {
 }
 $('burnedBtn').addEventListener('click', () => openNum('burned'));
 $('weightBtn').addEventListener('click', () => openNum('weight'));
+$('nudgeUpdate').addEventListener('click', () => openNum('burned', addDays(logicalToday(), -1)));
+$('nudgeDismiss').addEventListener('click', () => { state.settings.burnNudgeDone = addDays(logicalToday(), -1); save(); renderNudge(); });
+$('burnNudgeToggle').addEventListener('change', (e) => { state.settings.burnNudge = e.target.checked; save(); renderNudge(); });
 $('numForm').addEventListener('submit', (e) => {
   e.preventDefault();
   const raw = $('numInput').value.trim().replace(',', '.');
@@ -1026,16 +1073,17 @@ $('numForm').addEventListener('submit', (e) => {
   if (raw === '') return clearNum();
   const n = Number(raw);
   if (numMode === 'burned') {
-    if (!/^\d+$/.test(raw) || n > 20000) return err('Whole number of kcal, please.');
-    state.dailyBurned[selected] = n;
+    if (!/^\d+$/.test(raw) || n > 20000) return err(t('Whole number of kcal, please.'));
+    state.dailyBurned[numDate] = n;
+    if (numDate === addDays(logicalToday(), -1)) state.settings.burnNudgeDone = numDate;
   } else {
-    if (!Number.isFinite(n) || n < 20 || n > 400) return err('Weight in kg, e.g. 84.6');
-    state.weights[selected] = Math.round(n * 10) / 10;
+    if (!Number.isFinite(n) || n < 20 || n > 400) return err(t('Weight in kg, e.g. 84.6'));
+    state.weights[numDate] = Math.round(n * 10) / 10;
   }
   save(); closeSheet(); render();
 });
 function clearNum() {
-  if (numMode === 'burned') delete state.dailyBurned[selected]; else delete state.weights[selected];
+  if (numMode === 'burned') delete state.dailyBurned[numDate]; else delete state.weights[numDate];
   save(); closeSheet(); render();
 }
 $('numClear').addEventListener('click', clearNum);
@@ -1046,34 +1094,34 @@ $('openPresets').addEventListener('click', () => { renderPresets(); openSheet('p
 function renderPresets() {
   const ul = $('presetList');
   ul.replaceChildren(...state.presets.map((p, i) => el('li', {},
-    el('span', {}, p.name, el('br'), el('small', { class: 'muted' }, p.category)),
+    el('span', {}, p.name, el('br'), el('small', { class: 'muted' }, tagLabel(p.category))),
     el('span', { class: 'tnum' }, fmtInt(p.calories)),
-    el('button', { type: 'button', class: 'row-del', 'aria-label': `Remove preset ${p.name}`, onclick: () => {
+    el('button', { type: 'button', class: 'row-del', 'aria-label': t('Remove preset {name}', { name: p.name }), onclick: () => {
       const [gone] = state.presets.splice(i, 1);
       save(); renderPresets();
-      toast(`Removed preset “${gone.name}”`, 'Undo', () => { state.presets.splice(i, 0, gone); save(); renderPresets(); });
+      toast(t('Removed preset “{name}”', { name: gone.name }), t('Undo'), () => { state.presets.splice(i, 0, gone); save(); renderPresets(); });
     } }, icon('close', 18)))));
-  if (!state.presets.length) ul.append(el('li', { class: 'muted' }, 'No presets.'));
+  if (!state.presets.length) ul.append(el('li', { class: 'muted' }, t('No presets.')));
 }
 
 /* ---------- Tags sheet + new tag editor ---------- */
 
 function renderTags() {
   const ul = $('tagList');
-  ul.replaceChildren(...state.tags.map((t, i) => el('li', {},
-    tagTile(t.name),
-    el('span', { class: 'tag-name' }, t.name, t.custom ? el('small', {}, 'Custom') : null),
+  ul.replaceChildren(...state.tags.map((tg, i) => el('li', {},
+    tagTile(tg.name),
+    el('span', { class: 'tag-name' }, tagLabel(tg.name), tg.custom ? el('small', {}, t('Custom')) : null),
     el('button', {
-      type: 'button', class: 'pin' + (t.pinned ? ' on' : ''), 'aria-pressed': t.pinned ? 'true' : 'false',
-      'aria-label': `${t.pinned ? 'Unstar' : 'Star'} ${t.name}`,
-      onclick: () => { t.pinned = !t.pinned; save(); renderTags(); },
+      type: 'button', class: 'pin' + (tg.pinned ? ' on' : ''), 'aria-pressed': tg.pinned ? 'true' : 'false',
+      'aria-label': t(tg.pinned ? 'Unstar {name}' : 'Star {name}', { name: tagLabel(tg.name) }),
+      onclick: () => { tg.pinned = !tg.pinned; save(); renderTags(); },
     }, icon('star', 20)),
-    t.custom ? el('button', {
-      type: 'button', class: 'row-del', 'aria-label': `Delete tag ${t.name}`,
+    tg.custom ? el('button', {
+      type: 'button', class: 'row-del', 'aria-label': t('Delete tag {name}', { name: tg.name }),
       onclick: () => {
         const [gone] = state.tags.splice(i, 1);
         save(); renderTags();
-        toast(`Deleted tag “${gone.name}”`, 'Undo', () => { state.tags.splice(i, 0, gone); save(); renderTags(); });
+        toast(t('Deleted tag “{name}”', { name: gone.name }), t('Undo'), () => { state.tags.splice(i, 0, gone); save(); renderTags(); });
       },
     }, icon('close', 18)) : el('span', { class: 'row-del-spacer' }),
   )));
@@ -1097,7 +1145,7 @@ function renderTagEditor() {
   tile.replaceChildren(icon(tagDraft.icon, 24));
   radioGroup($('colorPick'), TAG_COLORS.map((c) => ({ value: c, label: el('span', { class: 'swatch', style: `background:${c}` }), cls: 'swatch-btn' })),
     tagDraft.color, (v) => { tagDraft.color = v; renderTagEditor(); });
-  $('colorPick').querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-label', `Colour ${i + 1}`));
+  $('colorPick').querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-label', t('Colour {n}', { n: i + 1 })));
   radioGroup($('iconPick'), TAG_ICONS.map((n) => ({ value: n, label: icon(n, 22), cls: 'icon-btn-pick' })),
     tagDraft.icon, (v) => { tagDraft.icon = v; renderTagEditor(); });
   $('iconPick').querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-label', TAG_ICONS[i]));
@@ -1107,14 +1155,14 @@ $('tagForm').addEventListener('submit', (e) => {
   e.preventDefault();
   const name = $('tagName').value.trim().replace(/\s+/g, ' ');
   const err = (m) => { $('tagError').textContent = m; $('tagError').hidden = false; };
-  if (!name) return err('Give it a name.');
-  if (state.tags.some((t) => norm(t.name) === norm(name))) return err('That tag already exists.');
+  if (!name) return err(t('Give it a name.'));
+  if (state.tags.some((t) => norm(t.name) === norm(name))) return err(t('That tag already exists.'));
   state.tags.push({ id: uid(), name, icon: tagDraft.icon, color: tagDraft.color, pinned: true, custom: true });
   save();
   closeSheet();
   if (tagFromLog && form) { activeItem().cat = name; renderCats(); renderItems(); }
   if (topSheet() === $('tagSheet')) renderTags();
-  toast(`Added tag “${name}”`);
+  toast(t('Added tag “{name}”', { name }));
 });
 
 /* ---------- Progress page ---------- */
@@ -1143,7 +1191,7 @@ function progressData(days) {
 function renderProgress() {
   const data = progressData(progDays);
   $('daySub').textContent = `${fmtDay(data[0].date, { month: 'short', day: 'numeric' })} – ${fmtDay(data[data.length - 1].date, { month: 'short', day: 'numeric' })}`;
-  radioGroup($('progRange'), [7, 30, 90].map((d) => ({ value: d, label: `${d} days` })), progDays, (v) => { progDays = v; renderProgress(); });
+  radioGroup($('progRange'), [7, 30, 90].map((d) => ({ value: d, label: t('{n} days', { n: d }) })), progDays, (v) => { progDays = v; renderProgress(); });
 
   const avg = (arr) => (arr.length ? Math.round(arr.reduce((s, x) => s + x, 0) / arr.length) : null);
   const eatenDays = data.filter((d) => d.eaten != null);
@@ -1151,17 +1199,63 @@ function renderProgress() {
   const w = data.filter((d) => d.weight != null);
   const aNet = avg(netDays.map((d) => d.net));
   const wChange = w.length > 1 ? w[w.length - 1].weight - w[0].weight : null;
-  const tile = (label, value, cls = '', sub = '') => el('div', { class: 'stat' },
-    el('div', { class: 'label' }, label), el('div', { class: 'stat-val ' + cls }, value), el('div', { class: 'stat-sub' }, sub));
+  const sum = (arr) => arr.reduce((a, x) => a + x, 0);
+  const burnDays = data.filter((d) => d.burned != null);
+  const tile = (label, value, cls = '', sub = '', key = '') => el('div', { class: 'stat' },
+    el('div', { class: 'label' }, key ? el('i', { class: 'key ' + key }) : null, label), el('div', { class: 'stat-val ' + cls }, value), el('div', { class: 'stat-sub' }, sub));
+  const days = (n) => t(n === 1 ? '{n} day' : '{n} days', { n });
+  const latest = lastWeight(logicalToday());
+  const tNet = netDays.length ? sum(netDays.map((d) => d.net)) : null;
   $('progStats').replaceChildren(
-    tile('Avg eaten', eatenDays.length ? fmtInt(avg(eatenDays.map((d) => d.eaten))) : '–', '', `${eatenDays.length} of ${progDays} days logged`),
-    tile('Avg net', aNet != null ? fmtSigned(aNet) : '–', aNet != null ? netClass(aNet) : 'muted', `${netDays.length} ${netDays.length === 1 ? 'day' : 'days'} with burn`),
-    tile('Weight', w.length ? `${fmtKg(w[w.length - 1].weight)}` : '–', '', wChange != null ? `${wChange > 0 ? '+' : wChange < 0 ? '−' : ''}${fmtKg(Math.abs(wChange))} kg in range` : 'kg'),
+    tile(t('Total eaten'), eatenDays.length ? fmtInt(sum(eatenDays.map((d) => d.eaten))) : '–', '', t('{n} of {d} days logged', { n: eatenDays.length, d: progDays }), 'key-eaten'),
+    tile(t('Avg eaten'), eatenDays.length ? fmtInt(avg(eatenDays.map((d) => d.eaten))) : '–', '', t('per logged day'), 'key-eaten'),
+    tile(t('Total burned'), burnDays.length ? fmtInt(sum(burnDays.map((d) => d.burned))) : '–', '', t('{x} with burn', { x: days(burnDays.length) }), 'key-burned'),
+    tile(t('Avg burned'), burnDays.length ? fmtInt(avg(burnDays.map((d) => d.burned))) : '–', '', t('per day with burn'), 'key-burned'),
+    tile(t('Total net'), tNet != null ? fmtSigned(tNet) : '–', tNet != null ? netClass(tNet / netDays.length) : 'muted', t('{x} with both', { x: days(netDays.length) })),
+    tile(t('Avg net'), aNet != null ? fmtSigned(aNet) : '–', aNet != null ? netClass(aNet) : 'muted', t('per day')),
+    tile(t('Weight now'), latest ? `${fmtKg(latest.kg)} kg` : '–', '', latest ? t('weighed {date}', { date: fmtDay(latest.date, { month: 'short', day: 'numeric' }) }) : t('no weigh-in yet')),
+    tile(t('Weight change'), wChange != null ? `${wChange > 0 ? '+' : wChange < 0 ? '−' : ''}${fmtKg(Math.abs(wChange))} kg` : '–',
+      wChange != null ? (wChange < 0 ? 'good' : wChange > 0 ? 'warn' : '') : 'muted', t('in the last {x}', { x: days(progDays) })),
   );
+  renderStreak();
 
   drawEnergy(data);
   drawNet(data);
   drawWeight(data);
+}
+
+/* ---------- Streak ----------
+   Days in a row with at least one entry. Today not logged yet doesn't break it until the day ends. */
+function streakInfo() {
+  const logged = new Set(state.entries.map((e) => e.date));
+  const today = logicalToday();
+  let d = logged.has(today) ? today : addDays(today, -1);
+  let n = 0;
+  while (logged.has(d)) { n += 1; d = addDays(d, -1); }
+  // best run ever
+  const all = [...logged].sort();
+  let best = 0; let run = 0; let prev = null;
+  for (const x of all) { run = prev && addDays(prev, 1) === x ? run + 1 : 1; best = Math.max(best, run); prev = x; }
+  return { n, best, today: logged.has(today) };
+}
+const FLAME = '<path d="M12 22c-4.4 0-7.5-3-7.5-7.2 0-3.3 1.9-5.6 3.6-7.6.4.9 1 2.3 2.2 2.9C10.4 6.6 12 3.9 14.6 2c-.3 2.9.9 5 2.4 6.9 1.4 1.8 2.5 3.6 2.5 5.9C19.5 19 16.4 22 12 22z"/><path class="flame-core" d="M12 22c-2 0-3.4-1.4-3.4-3.3 0-1.8 1.3-3 2.4-4.3.3.7.8 1.3 1.5 1.5.1-1.4.8-2.7 1.9-3.6.1 1.4.7 2.4 1.3 3.3.5.8.9 1.6.9 2.7C16.6 20.6 14.4 22 12 22z"/>';
+const ASHES = '<path d="M12 15.5c-1.6 0-2.7-1.1-2.7-2.6 0-1.4.9-2.3 1.8-3.3.2.5.5 1 1 1.2.1-1.1.7-2.1 1.5-2.8 0 1.1.5 1.9 1 2.6.4.6.7 1.2.7 2 0 1.6-1.4 2.9-3.3 2.9z"/><path class="ash" d="M3.5 21.5c1.8-2.6 4.8-3.6 8.5-3.6s6.7 1 8.5 3.6z"/><circle class="ash" cx="7" cy="16.5" r=".8"/><circle class="ash" cx="17.4" cy="16" r=".7"/><circle class="ash" cx="14.8" cy="17.3" r=".5"/>';
+function renderStreak() {
+  const { n, best, today } = streakInfo();
+  const lit = n > 0;
+  const art = el('span', { class: 'streak-art' + (lit ? ' lit' : ' out'), 'aria-hidden': 'true' });
+  art.innerHTML = `<svg viewBox="0 0 24 24" width="52" height="52">${lit ? FLAME : ASHES}</svg>`;
+  const title = lit ? t(n === 1 ? '1-day streak' : '{n}-day streak', { n }) : t('No streak');
+  const sub = lit
+    ? (today ? t('Logged today. See you tomorrow.') : t('Log something today to keep it going.'))
+    : t('Log something today to light it.');
+  $('streakCard').classList.toggle('out', !lit);
+  $('streakCard').replaceChildren(art,
+    el('div', { class: 'streak-text' },
+      el('div', { class: 'streak-n' }, title),
+      el('div', { class: 'streak-sub' }, sub)),
+    el('div', { class: 'streak-best' }, el('div', { class: 'label' }, t('Best')), el('div', { class: 'tnum' }, days(best))));
+  function days(x) { return t(x === 1 ? '{n} day' : '{n} days', { n: x }); }
 }
 
 // Shared frame: x positions per day, a tap/drag readout, recessive gridlines.
@@ -1207,7 +1301,7 @@ function attachReadout(f, data, out, text) {
 }
 
 function niceMax(v) { const m = Math.pow(10, Math.floor(Math.log10(v || 1))); return Math.ceil(v / m) * m; }
-const dayLabel = (d) => fmtDay(d.date, { weekday: 'short', month: 'short', day: 'numeric' });
+const dayLabel = (d) => cap(fmtDay(d.date, { weekday: 'short', month: 'short', day: 'numeric' }));
 
 function drawEnergy(data) {
   const host = $('chartEnergy');
@@ -1227,8 +1321,8 @@ function drawEnergy(data) {
   flush();
   data.forEach((d, i) => { if (d.burned != null && progDays <= 30) f.s.append(svg('circle', { cx: f.x(i), cy: f.y(d.burned), r: 3, class: 'dot-burned' })); });
   f.s.append(f.cross);
-  $('readEnergy').textContent = 'Tap the chart for a day’s numbers.';
-  attachReadout(f, data, $('readEnergy'), (d) => `${dayLabel(d)}: eaten ${d.eaten != null ? fmtInt(d.eaten) : '–'} · burned ${d.burned != null ? fmtInt(d.burned) : '–'} kcal`);
+  $('readEnergy').textContent = t('Tap the chart for a day’s numbers.');
+  attachReadout(f, data, $('readEnergy'), (d) => t('{day}: eaten {e} · burned {b} kcal', { day: dayLabel(d), e: d.eaten != null ? fmtInt(d.eaten) : '–', b: d.burned != null ? fmtInt(d.burned) : '–' }));
 }
 
 function drawNet(data) {
@@ -1244,8 +1338,8 @@ function drawNet(data) {
     f.s.append(svg('rect', { x: f.x(i) - bw / 2, y: Math.min(y0, y1), width: bw, height: Math.max(1, Math.abs(y1 - y0)), rx: Math.min(3, bw / 2), class: 'bar-' + netClass(d.net) }));
   });
   f.s.append(f.cross);
-  $('readNet').textContent = vals.length ? 'Below the line is a deficit.' : 'Add Burned on a few days to see your net.';
-  attachReadout(f, data, $('readNet'), (d) => `${dayLabel(d)}: net ${d.net != null ? `${fmtSigned(d.net)} kcal` : 'not available'}`);
+  $('readNet').textContent = t(vals.length ? 'Below the line is a deficit.' : 'Add Burned on a few days to see your net.');
+  attachReadout(f, data, $('readNet'), (d) => t('{day}: net {n}', { day: dayLabel(d), n: d.net != null ? `${fmtSigned(d.net)} kcal` : t('not available') }));
 }
 
 function drawWeight(data) {
@@ -1259,8 +1353,8 @@ function drawWeight(data) {
   if (pts.length > 1) f.s.append(svg('polyline', { points: pts.map((p) => `${f.x(p.i)},${f.y(p.v)}`).join(' '), class: 'line-weight' }));
   pts.forEach((p) => f.s.append(svg('circle', { cx: f.x(p.i), cy: f.y(p.v), r: 4, class: 'dot-weight' })));
   f.s.append(f.cross);
-  $('readWeight').textContent = pts.length ? 'Shaded band is your 80–83 kg goal.' : 'Weigh in from the Today page to see a trend.';
-  attachReadout(f, data, $('readWeight'), (d) => `${dayLabel(d)}: ${d.weight != null ? `${fmtKg(d.weight)} kg` : 'no weigh-in'}`);
+  $('readWeight').textContent = t(pts.length ? 'Shaded band is your 80–83 kg goal.' : 'Weigh in from the Today page to see a trend.');
+  attachReadout(f, data, $('readWeight'), (d) => `${dayLabel(d)}: ${d.weight != null ? `${fmtKg(d.weight)} kg` : t('no weigh-in')}`);
 }
 window.addEventListener('resize', () => { if (page === 'progress') renderProgress(); });
 
@@ -1279,12 +1373,20 @@ function applyTheme() {
   if (page === 'progress') renderProgress();
 }
 function renderThemeSeg() {
-  radioGroup($('themeSeg'), [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => ({ value: v, label: l })),
+  radioGroup($('themeSeg'), [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => ({ value: v, label: t(l) })),
     state.settings.theme || 'system', (v) => {
       const before = resolvedTheme();
       state.settings.theme = v; save(); applyTheme(); renderThemeSeg();
-      if (isStandalone() && before !== resolvedTheme()) toast('Reopen Cal Pal to update the status bar too.');
+      if (isStandalone() && before !== resolvedTheme()) toast(t('Reopen Cal Pal to update the status bar too.'));
     });
+}
+// Language: the whole page is rebuilt in the new language, so a reload is the simplest and safest switch.
+function renderLangSeg() {
+  radioGroup($('langSeg'), LANGS.map((l) => ({ value: l.code, label: l.label })), state.settings.lang || 'en', (v) => {
+    if (v === (state.settings.lang || 'en')) return;
+    state.settings.lang = v; save();
+    location.reload();
+  });
 }
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if ((state.settings.theme || 'system') === 'system') applyTheme(); });
 
@@ -1351,10 +1453,12 @@ async function doBackup() {
   const stamp = logicalToday();
   const prev = state.meta.lastBackupAt;
   state.meta.lastBackupAt = Date.now();
-  const ok = await deliverFile(`calpal-backup-${stamp}.json`, JSON.stringify(state, null, 1), 'application/json');
+  const [, mm, dd] = stamp.split('-');
+  const mon = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'][Number(mm) - 1];
+  const ok = await deliverFile(`CalPal_${mon}_${dd}.json`, JSON.stringify(state, null, 1), 'application/json');
   if (!ok) state.meta.lastBackupAt = prev;
   save(); render();
-  if (ok) toast('Backup saved');
+  if (ok) toast(t('Backup saved'));
   if (topSheet() === $('drawer')) storageInfo();
 }
 $('backupBtn').addEventListener('click', doBackup);
@@ -1369,10 +1473,10 @@ $('restoreInput').addEventListener('change', async (e) => {
     pendingRestore = data;
     const dates = data.entries.map((x) => x.date).sort();
     const span = dates.length ? ` (${fmtLong(dates[0])} – ${fmtLong(dates[dates.length - 1])})` : '';
-    $('restoreText').textContent = `Replace everything on this phone with ${data.entries.length} entries${span}? Your current ${state.entries.length} entries will be gone.`;
+    $('restoreText').textContent = t('Replace everything on this phone with {n} entries{span}? Your current {m} entries will be gone.', { n: data.entries.length, span, m: state.entries.length });
     $('restoreConfirm').hidden = false;
   } catch (err) {
-    toast(`Can't restore: ${err.message}`);
+    toast(t('Can’t restore: {msg}', { msg: err.message }));
   }
 });
 $('restoreCancel').addEventListener('click', () => { pendingRestore = null; $('restoreConfirm').hidden = true; });
@@ -1385,7 +1489,7 @@ $('restoreGo').addEventListener('click', () => {
   closeSheet(true);
   selected = logicalToday();
   render();
-  toast(`Restored ${state.entries.length} entries`);
+  toast(t('Restored {n} entries', { n: state.entries.length }));
 });
 
 /* ---------- Export ---------- */
@@ -1420,7 +1524,7 @@ function buildTxt(days) {
   const dates = rangeDates(days);
   const first = dates[0];
   const last = dates[dates.length - 1];
-  const title = first === last ? fmtLong(last) : `${fmtLong(first)} – ${fmtLong(last)}`;
+  const title = first === last ? fmtLongEn(last) : `${fmtLongEn(first)} – ${fmtLongEn(last)}`;
   const lines = [`CALORIE & ENERGY LOG (${title})`, 'Goal weight: 80–83 kg. Day runs 4 AM to 4 AM (Late Night = after midnight).'];
   if (!list.length) { lines.push('', 'No data in this range.'); return lines.join('\n') + '\n'; }
   if (list.length > 1) {
@@ -1438,13 +1542,13 @@ function buildTxt(days) {
     if (w.length) {
       const a = w[0]; const b = w[w.length - 1];
       lines.push(w.length > 1
-        ? `Weight: ${fmtKg(a.weight)} kg (${fmtDay(a.date, { month: 'short', day: 'numeric' })}) → ${fmtKg(b.weight)} kg (${fmtDay(b.date, { month: 'short', day: 'numeric' })}), change ${b.weight - a.weight >= 0 ? '+' : ''}${fmtKg(b.weight - a.weight)} kg`
-        : `Weight: ${fmtKg(a.weight)} kg (${fmtDay(a.date, { month: 'short', day: 'numeric' })})`);
+        ? `Weight: ${fmtKg(a.weight)} kg (${fmtDayEn(a.date, { month: 'short', day: 'numeric' })}) → ${fmtKg(b.weight)} kg (${fmtDayEn(b.date, { month: 'short', day: 'numeric' })}), change ${b.weight - a.weight >= 0 ? '+' : ''}${fmtKg(b.weight - a.weight)} kg`
+        : `Weight: ${fmtKg(a.weight)} kg (${fmtDayEn(a.date, { month: 'short', day: 'numeric' })})`);
     }
   }
   for (const d of list) {
     lines.push('');
-    if (dates.length > 1) lines.push(`== ${fmtDay(d.date, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })} ==`);
+    if (dates.length > 1) lines.push(`== ${fmtDayEn(d.date, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })} ==`);
     const s = [`Eaten ${fmtInt(d.eaten)} kcal`];
     s.push(d.burned != null ? `Burned ${fmtInt(d.burned)} kcal` : 'Burned: not entered');
     if (d.net != null) s.push(`Net: ${fmtSignedAscii(d.net)} kcal`);
@@ -1473,19 +1577,20 @@ let showMore = false;
 function renderExport() {
   const pickRange = (v) => { rangeDays = v; renderExport(); };
   const isMore = RANGES.some((r) => r.more && r.days === rangeDays);
-  const main = RANGES.filter((r) => !r.more).map((r) => ({ value: r.days, label: r.label }));
+  const rl = (r) => (r.days === 0 ? t('All time') : r.days === 1 ? t('Today') : /\d+d$/.test(r.label) ? r.label : t('{n} days', { n: r.days }));
+  const main = RANGES.filter((r) => !r.more).map((r) => ({ value: r.days, label: rl(r) }));
   const fold = icon('chevDown', 14);
   fold.classList.add('fold');
   if (showMore || isMore) fold.classList.add('open');
-  main.push({ value: 'more', label: [isMore ? RANGES.find((r) => r.days === rangeDays).label.replace(' days', 'd').replace('All time', 'All') : 'More', fold] });
+  main.push({ value: 'more', label: [isMore ? (rangeDays === 0 ? t('All') : `${rangeDays}d`) : t('More'), fold] });
   radioGroup($('rangeChips'), main, isMore ? 'more' : rangeDays, (v) => {
     if (v === 'more') { showMore = !showMore; renderExport(); } else { showMore = false; pickRange(v); }
   });
   $('rangeMore').hidden = !(showMore || isMore);
-  radioGroup($('rangeMore'), RANGES.filter((r) => r.more).map((r) => ({ value: r.days, label: r.label, cls: 'chip' })), rangeDays, pickRange);
+  radioGroup($('rangeMore'), RANGES.filter((r) => r.more).map((r) => ({ value: r.days, label: rl(r), cls: 'chip' })), rangeDays, pickRange);
   const list = buildDays(rangeDays);
   const n = list.reduce((s, d) => s + d.items.length, 0);
-  $('exportInfo').textContent = list.length ? `${list.length} day${list.length > 1 ? 's' : ''} with data · ${n} entries` : 'No data in this range.';
+  $('exportInfo').textContent = list.length ? t(list.length > 1 ? '{n} days with data · {m} entries' : '{n} day with data · {m} entries', { n: list.length, m: n }) : t('No data in this range.');
   $('exportPreview').textContent = buildTxt(rangeDays);
 }
 function openExport() { showMore = false; renderExport(); openSheet('exportSheet', { stack: fromDrawer() }); $('exportPreview').scrollTop = 0; }
@@ -1503,9 +1608,9 @@ async function copyText(text) {
   try {
     await navigator.clipboard.writeText(text);
     markExported();
-    toast('Copied. Paste it into Gemini.');
+    toast(t('Copied. Paste it into Gemini.'));
   } catch (_) {
-    toast('Copy blocked. Use .txt file instead.');
+    toast(t('Copy blocked. Use .txt file instead.'));
   }
 }
 $('copyTxt').addEventListener('click', () => copyText(buildTxt(rangeDays)));
@@ -1571,6 +1676,7 @@ if ('serviceWorker' in navigator) {
 
 /* ---------- Go ---------- */
 
+translateStatic();
 paintIcons();
 fixViewport();
 applyTheme();
