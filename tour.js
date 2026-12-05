@@ -1,8 +1,9 @@
 /* CalPal — first-run tour. No library.
    Steps are data: { sel, title, text }. A step whose element is missing or hidden is skipped.
    A spotlight (one fixed box with a huge shadow) dims everything else; the card sits in the half
-   of the screen away from the target. Tap the dimmed area for Next. Runs once on a fresh install
-   (localStorage "tour-done"); "Take the tour" in the menu replays it. Uses t() from i18n.js. */
+   of the screen away from the target. Tap the dimmed area for Next. On first launch it follows the
+   privacy sheet (see firstRun below); "Take the tour" in the menu replays it. Uses t() from i18n.js
+   and PRIVACY_HTML from privacy.js. */
 (function () {
   const DONE_KEY = 'tour-done';
   const steps = () => [
@@ -119,11 +120,39 @@
     show();
   };
 
-  // First launch only: a fresh install (nothing logged yet) that hasn't seen the tour.
-  let seen = '1';
-  try { seen = localStorage.getItem(DONE_KEY); } catch (_) { /* no storage: don't nag */ }
-  const fresh = typeof state === 'object' && state && !state.entries.length;
-  if (!seen && fresh && !new URLSearchParams(location.search).get('action')) {
-    window.addEventListener('load', () => setTimeout(() => { if (!document.querySelector('.sheet:not([hidden]), .drawer:not([hidden])')) window.startTour(); }, 600));
+  // First launch: the "Before you start" privacy sheet, then the tour. One at a time, never stacked.
+  // Each sets its own flag when closed ("privacy-seen", "tour-done"), so after both nothing pops up again.
+  // Privacy already seen but not the tour: start with the tour.
+  const PRIVACY_KEY = 'privacy-seen';
+  const flag = (k) => { try { return localStorage.getItem(k); } catch (_) { return '1'; /* no storage: don't nag */ } };
+  const setFlag = (k) => { try { localStorage.setItem(k, '1'); } catch (_) { /* private mode */ } };
+
+  function showPrivacy(then) {
+    const sheet = document.getElementById('privacySheet');
+    document.getElementById('privacyBody').innerHTML = PRIVACY_HTML;
+    document.getElementById('privacyBody').querySelector('[data-slot]')?.remove();
+    document.getElementById('privacyUpdated').textContent = `Last updated ${PRIVACY_UPDATED}`;
+    document.getElementById('privacyScroll').scrollTop = 0;
+    // However it closes (Got it, ×, Escape), it counts as seen; the next step starts only once
+    // the sheet is fully gone (hidden is set after the closing animation).
+    const watch = new MutationObserver(() => {
+      if (!sheet.hidden) return;
+      watch.disconnect();
+      setFlag(PRIVACY_KEY);
+      if (then) setTimeout(then, 120);
+    });
+    openSheet('privacySheet');
+    watch.observe(sheet, { attributes: true, attributeFilter: ['hidden'] });
   }
+  document.getElementById('privacyOk')?.addEventListener('click', () => closeSheet());
+
+  function firstRun() {
+    if (new URLSearchParams(location.search).get('action')) return; // opened from a shortcut: get straight to it
+    if (document.querySelector('.sheet:not([hidden]), .drawer:not([hidden])')) return;
+    const tourLeft = () => !flag(DONE_KEY) && !ui;
+    if (!flag(PRIVACY_KEY)) showPrivacy(() => { if (tourLeft()) window.startTour(); });
+    else if (tourLeft()) window.startTour();
+  }
+  if (document.readyState === 'complete') setTimeout(firstRun, 400);
+  else window.addEventListener('load', () => setTimeout(firstRun, 400));
 }());

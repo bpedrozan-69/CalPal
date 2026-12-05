@@ -139,6 +139,14 @@
         <div id="chartWeight" class="chart"></div>
         <p id="readWeight" class="readout tnum"></p>
       </section>
+      <section class="chart-card card">
+        <div class="chart-head">
+          <h2>Water</h2>
+          <div id="waterSummary" class="legend tnum"></div>
+        </div>
+        <div id="chartWater" class="chart"></div>
+        <p id="readWater" class="readout tnum"></p>
+      </section>
     </main>
 
     <nav id="dock" class="dock">
@@ -327,6 +335,23 @@
   </div>
 
   <!-- Search sheet -->
+  <!-- First launch: privacy & terms (text from privacy.js, the same as about.html) -->
+  <div id="privacySheet" class="sheet" hidden>
+    <div class="sheet-backdrop"></div>
+    <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="privacyTitle">
+      <div class="grabber" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <h2 id="privacyTitle">Before you start</h2>
+        <button type="button" class="close-x" data-close aria-label="Close" data-icon="close" data-size="29"></button>
+      </div>
+      <p class="privacy-updated"><span>Privacy &amp; terms</span> · <span id="privacyUpdated"></span></p>
+      <div id="privacyScroll" class="privacy-scroll"><div id="privacyBody" class="privacy-doc"></div></div>
+      <div class="sheet-actions">
+        <button id="privacyOk" type="button" class="primary">Got it</button>
+      </div>
+    </div>
+  </div>
+
   <div id="searchSheet" class="sheet" hidden>
     <div class="sheet-backdrop" data-close></div>
     <div class="sheet-panel">
@@ -386,6 +411,7 @@
 
   <script src="./i18n.js"></script>
   <script src="./app.js"></script>
+  <script src="./privacy.js"></script>
   <script src="./tour.js"></script>
 </body>
 </html>

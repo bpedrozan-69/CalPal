@@ -1372,7 +1372,7 @@ function progressData(days) {
     const items = entriesFor(date);
     const eaten = items.length ? items.reduce((s, e) => s + e.calories, 0) : null;
     const burned = state.dailyBurned[date] ?? null;
-    out.push({ date, eaten, burned, net: eaten != null && burned != null ? eaten - burned : null, weight: state.weights[date] ?? null });
+    out.push({ date, eaten, burned, net: eaten != null && burned != null ? eaten - burned : null, weight: state.weights[date] ?? null, water: state.water[date] || null });
   }
   return out;
 }
@@ -1414,6 +1414,7 @@ function renderProgress() {
   drawEnergy(data);
   drawNet(data);
   drawWeight(data);
+  drawWater(data);
 }
 
 /* ---------- Streak ----------
@@ -1637,6 +1638,31 @@ function renderGoal() {
       el('div', { class: 'info-main' + (g.good ? '' : ' muted-main') }, g.title),
       g.sub ? el('div', { class: 'stat-sub' }, g.sub) : null));
 }
+
+// Water: glasses per day over the range, with the total and the average on days with water logged.
+function drawWater(data) {
+  const host = $('chartWater');
+  const days = data.filter((d) => d.water);
+  const total = days.reduce((a, d) => a + d.water, 0);
+  const avgW = days.length ? Math.round((total / days.length) * 10) / 10 : null;
+  const glasses = (n) => t(n === 1 ? '1 glass' : '{n} glasses', { n: fmtNum1(n) });
+  $('waterSummary').textContent = days.length ? `${glasses(total)} · ${t('{a} a day', { a: fmtNum1(avgW) })}` : '';
+  const max = Math.ceil(Math.max(8, ...days.map((d) => d.water)) / 2) * 2;
+  const f = chartFrame(host, data, 120, 0, max, [0, max / 2, max], (v) => String(v));
+  const bw = Math.max(2, Math.min(14, f.step - 2));
+  days.forEach((d) => {
+    const i = data.indexOf(d);
+    const top = f.y(d.water); const base = f.y(0);
+    f.s.append(svg('rect', { x: f.x(i) - bw / 2, y: top, width: bw, height: Math.max(1, base - top), rx: Math.min(3, bw / 2), class: 'bar-water' }));
+  });
+  f.s.append(f.cross);
+  $('readWater').textContent = days.length
+    ? t('Average on the {n} of {d} days with water logged.', { n: days.length, d: data.length })
+    : t('Tap +1 glass on Today to track water.');
+  attachReadout(f, data, $('readWater'), (d) => `${dayLabel(d)}: ${d.water ? glasses(d.water) : t('none')}`);
+}
+// 2.5 -> "2.5", 3 -> "3" (numbers stay en-US, like fmtInt)
+function fmtNum1(n) { return n.toLocaleString('en-US', { maximumFractionDigits: 1 }); }
 
 /* ---------- Alcohol ----------
    Built-in drink tags that are alcohol (plus the old pre-v5c one). Custom tags are not counted. */

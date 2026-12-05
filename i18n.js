@@ -783,6 +783,20 @@ Object.assign(STRINGS.zh, {
   "One more glass": "多一杯",
 });
 
+// v8b: first-launch privacy sheet (the privacy text itself is English only, in privacy.js)
+Object.assign(STRINGS.es, {"Before you start": "Antes de empezar", "Got it": "Entendido"});
+Object.assign(STRINGS.fr, {"Before you start": "Avant de commencer", "Got it": "Compris"});
+Object.assign(STRINGS.pt, {"Before you start": "Antes de começar", "Got it": "Entendi"});
+Object.assign(STRINGS.hi, {"Before you start": "शुरू करने से पहले", "Got it": "समझ गया"});
+Object.assign(STRINGS.zh, {"Before you start": "开始之前", "Got it": "知道了"});
+
+// v8b: water on Progress
+Object.assign(STRINGS.es, {"{a} a day": "{a} al día", "Average on the {n} of {d} days with water logged.": "Promedio de los {n} de {d} días con agua registrada.", "Tap +1 glass on Today to track water.": "Toca +1 vaso en Hoy para llevar la cuenta del agua."});
+Object.assign(STRINGS.fr, {"{a} a day": "{a} par jour", "Average on the {n} of {d} days with water logged.": "Moyenne sur les {n} jours sur {d} où l’eau est notée.", "Tap +1 glass on Today to track water.": "Touche +1 verre sur Aujourd’hui pour suivre l’eau."});
+Object.assign(STRINGS.pt, {"{a} a day": "{a} por dia", "Average on the {n} of {d} days with water logged.": "Média dos {n} de {d} dias com água registrada.", "Tap +1 glass on Today to track water.": "Toque em +1 copo em Hoje para acompanhar a água."});
+Object.assign(STRINGS.hi, {"{a} a day": "{a} रोज़", "Average on the {n} of {d} days with water logged.": "{d} में से {n} दिनों का औसत, जिनमें पानी दर्ज है।", "Tap +1 glass on Today to track water.": "पानी गिनने के लिए आज पर +1 गिलास टैप करें।"});
+Object.assign(STRINGS.zh, {"{a} a day": "每天 {a}", "Average on the {n} of {d} days with water logged.": "{d} 天中有 {n} 天记录了喝水，按这些天平均。", "Tap +1 glass on Today to track water.": "在“今天”点 +1 杯来记录喝水。"});
+
 function currentLang() {
   try {
     const l = (JSON.parse(localStorage.getItem('calpal') || '{}').settings || {}).lang;

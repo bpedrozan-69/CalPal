@@ -767,3 +767,30 @@ html.tour-calm .tour-spot, html.tour-calm .tour-card { transition: none; animati
   background: linear-gradient(to bottom, transparent, var(--surface) 10px);
 }
 #pastForm { scroll-padding-bottom: calc(var(--sb) + 96px + var(--kb, 0px)); }
+
+/* ---------- v8b: privacy text (shared by about.html and the first-launch sheet) ---------- */
+.privacy-doc section { padding: 18px 0; border-top: 1px solid var(--line); }
+.privacy-doc h2 { font-size: 18px; margin: 0 0 8px; display: flex; align-items: center; gap: 10px; }
+.privacy-doc h2 .n {
+  flex: none; width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center;
+  background: var(--surface-2); color: var(--muted); font-size: 13px; font-weight: 700;
+}
+.privacy-doc p, .privacy-doc li { font-size: 16px; line-height: 1.55; color: var(--text); }
+.privacy-doc p { margin: 0 0 10px; }
+.privacy-doc ul { margin: 0 0 10px; padding-left: 20px; }
+.privacy-doc a { color: var(--text); text-underline-offset: 3px; }
+.privacy-doc .muted-p { color: var(--muted); }
+/* "Before you start" sheet: the text scrolls inside, Got it stays at the bottom */
+.privacy-updated { margin: -4px 0 0; color: var(--muted); font-size: 14px; }
+.privacy-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -16px; padding: 0 16px; }
+.privacy-scroll .privacy-doc section:first-child { border-top: 0; padding-top: 6px; }
+.privacy-scroll .privacy-doc p, .privacy-scroll .privacy-doc li { font-size: 15px; line-height: 1.5; }
+.privacy-scroll .privacy-doc section { padding: 14px 0; }
+#privacySheet .sheet-panel { overflow: hidden; }
+.privacy-scroll { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); padding-bottom: 20px; }
+/* Water on Progress: the Water tag's blue, a little deeper in light mode */
+:root, [data-theme="dark"] { --water: #4FB6F0; }
+[data-theme="light"] { --water: #1C86B8; }
+html.night[data-theme="dark"] { --water: #3F92C0; }
+.chart .bar-water { fill: var(--water); }
+#waterSummary { color: var(--text); font-weight: 600; font-size: 13px; }
