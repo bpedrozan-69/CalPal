@@ -4,9 +4,9 @@
    more than you burned (the same colours as Net). It follows the day you're looking at; on
    Progress it shows the range's averages. Logging something gives it a short pulse.
    Three styles, in Settings → Appearance (saved as `settings.bgStyle`):
-   - Waves (default): four see-through sine waves sliding past each other.
+   - Waves: four see-through sine waves sliding past each other.
    - Mist: soft glowing clouds drifting around the level.
-   - Sand: an hourglass. A thin stream of sand keeps falling onto a soft mound at the level; the
+   - Sand (default since v10c): an hourglass. A thin stream of sand keeps falling onto a soft mound at the level; the
      mound only rises when you log, the sand never stops (unless the mode is Still).
    Modes (`settings.bg`): Moving (default), Still (nothing moves; the level still follows the day)
    or Off. "Reduce motion" on the phone turns Moving into Still. No tilt sensor, no sound.
@@ -30,7 +30,7 @@
   };
   const style = () => {
     const s = typeof state !== 'undefined' && state.settings && state.settings.bgStyle;
-    return s === 'mist' || s === 'sand' ? s : 'waves';
+    return s === 'mist' || s === 'waves' ? s : 'sand';
   };
   const dark = () => document.documentElement.dataset.theme !== 'light';
   const cssRgb = (name) => {

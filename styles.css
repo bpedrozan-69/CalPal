@@ -1054,3 +1054,20 @@ html[data-theme="light"] { --glass-line: rgba(255, 255, 255, .7); }
 /* ---------- v10b ---------- */
 /* Background style (Waves, Mist, Sand) sits right under Moving / Still / Off */
 .bg-style { margin-top: 8px; }
+
+/* ---------- v10c ---------- */
+/* Glass on Progress too: the streak card at the top, the number tiles and the goal/plan cards.
+   The charts, the menu, and a tile's own page (and its Insights) stay solid, so the details read cleanly. */
+#progressPage .streak, #progressPage .stats .stat, .plan-card, .target-card, #progressPage .info-card {
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.3);
+  backdrop-filter: blur(var(--glass-blur)) saturate(1.3);
+  box-shadow: inset 0 1px 0 var(--glass-line);
+}
+#statSheet .sheet-panel, #insightSheet .sheet-panel {
+  background: var(--surface);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+@media (prefers-reduced-transparency: reduce) {
+  #progressPage .streak, #progressPage .stats .stat, .plan-card, .target-card, #progressPage .info-card { background: var(--surface); }
+}
