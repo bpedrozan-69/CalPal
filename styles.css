@@ -1050,3 +1050,7 @@ html[data-theme="light"] { --glass-line: rgba(255, 255, 255, .7); }
 .rung.at .rung-name, .rung.at .rung-range { color: var(--text); font-weight: 600; }
 .ins-ask { border: 1px solid var(--line); border-radius: 14px; padding: 8px 10px; gap: 10px; text-align: left; }
 .ins-ask .menu-name { flex: 1; font-size: 14px; line-height: 1.35; }
+
+/* ---------- v10b ---------- */
+/* Background style (Waves, Mist, Sand) sits right under Moving / Still / Off */
+.bg-style { margin-top: 8px; }

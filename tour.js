@@ -11,7 +11,7 @@
     // v10: a walk through the log sheet. inLog steps open it (and the rest close it), so Back works too.
     { sel: '#todPills', inLog: true, title: t('When'), text: t('Pick the time of day. It’s already set to now; change it if you’re logging something from earlier.') },
     { sel: '#itemList', inLog: true, title: t('What and how much'), text: t('Type what you had and its kcal. As you type, chips under it suggest things you’ve logged before: tap one to fill both. “Add another item” logs a whole meal in one go.') },
-    { sel: '#catChips', inLog: true, title: t('Tags'), text: t('A tag says what kind of thing it is: coffee, snack, drink and so on. It colours the row in your list and floats softly behind your day. Make your own in Menu, Tags.') },
+    { sel: '#catChips', inLog: true, title: t('Tags'), text: t('A tag says what kind of thing it is: coffee, snack, drink and so on. It gives the row its icon and colour, so your list reads at a glance. Make your own in Menu, Tags.') },
     { sel: '#logSheet .star', inLog: true, title: t('Presets'), text: t('Tick this to keep the item as a preset, your saved go-to items. Star up to 5 in Menu, Presets and they sit at the top of this sheet as Favourites: one tap fills them in. In the list, swipe a row right to save it as a preset, or left to delete it.') },
     { sel: '#burnedBtn', title: t('Burned'), text: t('Add the day’s burned total from your fitness tracker or watch, or your own estimate. Days run midnight to midnight.') },
     { sel: '.balance .metric:last-child', title: t('Net'), text: t('Net = eaten − burned. Green is a deficit, amber is near maintenance, red means you ate more than you burned.') },

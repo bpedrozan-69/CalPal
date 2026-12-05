@@ -357,6 +357,7 @@ function migrate(raw) {
   delete s.settings.target;
   const g = s.settings.goal && typeof s.settings.goal === 'object' ? s.settings.goal : {};
   if (!['moving', 'still', 'off'].includes(s.settings.bg)) s.settings.bg = 'moving';
+  if (!['waves', 'mist', 'sand'].includes(s.settings.bgStyle)) s.settings.bgStyle = 'waves'; // v10b
   // v10: the pace switch became "reach it in N weeks" (a date). An old pace turns into the slot
   // nearest to what that pace would take, from the latest weigh-in.
   const gw = Number.isFinite(g.weight) ? g.weight : 83;
@@ -2033,6 +2034,10 @@ function applyTheme() {
 function renderBgSeg() {
   radioGroup($('bgSeg'), [['moving', 'Moving'], ['still', 'Still'], ['off', 'Off']].map(([v, l]) => ({ value: v, label: t(l) })),
     state.settings.bg, (v) => { state.settings.bg = v; save(); renderBgSeg(); if (window.CalBg) CalBg.apply(); });
+  // v10b: the style, under the mode (hidden while the background is off).
+  radioGroup($('bgStyleSeg'), [['waves', 'Waves'], ['mist', 'Mist'], ['sand', 'Sand']].map(([v, l]) => ({ value: v, label: t(l) })),
+    state.settings.bgStyle, (v) => { state.settings.bgStyle = v; save(); renderBgSeg(); if (window.CalBg) CalBg.apply(); });
+  $('bgStyleSeg').hidden = state.settings.bg === 'off';
 }
 function renderThemeSeg() {
   radioGroup($('themeSeg'), [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => ({ value: v, label: t(l) })),

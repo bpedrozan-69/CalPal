@@ -1,5 +1,5 @@
 /* Bump VERSION whenever any app file changes, so phones pick up the update. */
-const VERSION = 'kcal-v10';
+const VERSION = 'kcal-v10b';
 const FILES = [
   './',
   './index.html',
