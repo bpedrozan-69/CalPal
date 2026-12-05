@@ -922,3 +922,41 @@ html.night[data-theme="dark"] { --water: #3F92C0; }
 .chart .bar-over { fill: var(--stop); }
 .key-over { background: var(--stop); }
 html.night[data-theme="dark"] { --stop: #D9534C; }
+
+/* ---------- v9b ---------- */
+/* Calendar (Progress): today's date, tap to go back to Today */
+.cal-btn {
+  height: var(--tap); width: var(--tap); flex: none; padding: 0; border-radius: 22px;
+  border: 1px solid var(--line); background: transparent; display: grid; place-items: center;
+}
+.cal-ico {
+  width: 24px; height: 25px; border-radius: 6px; overflow: hidden; display: flex; flex-direction: column;
+  border: 1.5px solid var(--text); background: var(--surface);
+}
+.cal-top { height: 6px; flex: none; background: var(--stop); }
+.cal-num { flex: 1; display: grid; place-items: center; font-family: var(--round); font-weight: 700; font-size: 12px; line-height: 1; color: var(--text); padding-bottom: 1px; }
+
+/* Progress tiles open their own page */
+.stat-tap { position: relative; display: block; width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform .12s ease, background-color .12s ease; }
+.stat-tap:active { transform: scale(.98); background: color-mix(in srgb, var(--text) 5%, var(--surface)); }
+.stat-chev { position: absolute; top: 9px; right: 8px; color: var(--muted); opacity: .7; display: flex; }
+
+/* The tile page */
+.stat-sheet .set-body { display: flex; flex-direction: column; gap: 10px; }
+.dd-range { display: flex; flex-direction: column; gap: 6px; }
+.dd-dates { font-size: 13px; color: var(--muted); text-align: center; }
+.dd-hero { padding: 6px 2px 2px; }
+.dd-hero-val { font-family: var(--round); font-size: 40px; font-weight: 800; line-height: 1.05; letter-spacing: -0.01em; }
+.dd-hero-val .per { font-size: 16px; }
+.dd-hero-sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
+.dd-figs .stat-val { font-size: 19px; }
+.dd-figs .stat-val.over, .stat-val.over { color: var(--stop); }
+.dd-card { padding: 12px 14px; }
+.dd-h { font-size: 13px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
+.bar-list { display: flex; flex-direction: column; gap: 9px; }
+.bl-top { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; }
+.bl-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bl-val { color: var(--muted); flex: none; font-size: 13px; }
+.bl-track { height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--text) 8%, transparent); margin-top: 4px; overflow: hidden; }
+.bl-track i { display: block; height: 100%; border-radius: 3px; }
+.dd-empty { padding: 18px 14px; color: var(--muted); text-align: center; font-size: 14px; }

@@ -39,6 +39,7 @@
           <div id="daySub" class="sub"></div>
         </div>
         <button id="streakBtn" class="streak-btn" type="button" aria-label="Streak"><span class="streak-ico" data-icon="flame" data-size="19"></span><span id="streakNum" class="tnum">0</span></button>
+        <button id="todayBtn" class="cal-btn" type="button" aria-label="Back to Today" hidden><span class="cal-ico" aria-hidden="true"><span class="cal-top"></span><span id="calNum" class="cal-num tnum">1</span></span></button>
       </div>
 
       <div id="backupBanner" class="banner" hidden>
@@ -220,6 +221,18 @@
   </div>
 
   <!-- Settings: a list of categories; each opens its own page (back arrow returns) -->
+  <div id="statSheet" class="sheet settings-sheet stat-sheet" hidden>
+    <div class="sheet-backdrop" data-close></div>
+    <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="statTitle">
+      <div class="grabber" aria-hidden="true"></div>
+      <div class="sheet-head set-head">
+        <h2 id="statTitle">Eaten</h2>
+        <button type="button" class="close-x" data-close aria-label="Close" data-icon="close" data-size="29"></button>
+      </div>
+      <div id="statBody" class="set-body"></div>
+    </div>
+  </div>
+
   <div id="settingsSheet" class="sheet settings-sheet" hidden>
     <div class="sheet-backdrop" data-close></div>
     <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="setTitle">

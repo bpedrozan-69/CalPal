@@ -11,7 +11,7 @@
     { sel: '#burnedBtn', title: t('Burned'), text: t('Copy the day’s burned total from Google Health / Fitbit. Days run midnight to midnight, like Google Health.') },
     { sel: '.balance .metric:last-child', title: t('Net'), text: t('Net = eaten − burned. Green is a deficit, amber is near maintenance, red means you ate more than you burned.') },
     { sel: '.dates-row', title: t('Your days'), text: t('Tap a day to see it. Dots: green = deficit, amber = near maintenance, red = surplus, grey = logged without burned. Today has the bright outline.') },
-    { sel: '#streakBtn', title: t('Your streak'), text: t('Days in a row with something logged. Tap the flame to open Progress: totals, charts and a plan from your own numbers.') },
+    { sel: '#streakBtn', title: t('Your streak'), text: t('Days in a row with something logged. Tap the flame to open Progress: totals, charts and a plan. Tap any tile there for the details; the calendar takes you back to Today.') },
     { sel: '#menuBtn', title: t('Menu'), text: t('Share with Gemini, back up, presets, tags, past days and your daily target. Settings (language, theme, targets, tour, privacy) sit at the bottom.') },
     { sel: null, title: t('Add to Home Screen so iPhone keeps your data'),
       text: standalone() ? t('You’re already using CalPal from the Home Screen, so iPhone keeps your data. Back up now and then from the menu.')

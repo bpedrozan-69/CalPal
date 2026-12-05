@@ -448,6 +448,9 @@ function render() {
   $('dock').hidden = !onToday;
   document.querySelectorAll('.page-link').forEach((b) => b.setAttribute('aria-current', b.dataset.page === page ? 'page' : 'false'));
 
+  $('streakBtn').hidden = !onToday;
+  $('todayBtn').hidden = onToday;
+  $('calNum').textContent = String(Number(logicalToday().slice(8)));
   if (!onToday) {
     $('dayTitle').textContent = t('Progress');
     renderProgress();
@@ -1512,20 +1515,21 @@ function renderProgress() {
   const tNet = netDays.length ? sum(netDays.map((d) => d.net)) : null;
   // v9: four tiles (average a day as the big number, the total and the days counted underneath).
   const perDay = (x) => el('small', { class: 'per' }, ` ${t('/day')}`);
-  const tile2 = (label, value, cls, subs, key) => el('div', { class: 'stat' },
+  const tile2 = (label, value, cls, subs, key, kind) => el('button', { type: 'button', class: 'stat stat-tap', 'data-stat': kind, onclick: () => openStat(kind) },
+    el('span', { class: 'stat-chev', 'aria-hidden': 'true' }, icon('chevRight', 14)),
     el('div', { class: 'label' }, key ? el('i', { class: 'key ' + key }) : null, label),
     el('div', { class: 'stat-val ' + cls }, ...value), ...subs.map((x) => el('div', { class: 'stat-sub' }, x)));
   const wTxt = wChange != null ? `${wChange > 0 ? '+' : wChange < 0 ? '−' : ''}${fmtKg(Math.abs(wChange))} kg` : null;
   $('progStats').replaceChildren(
     tile2(t('Eaten'), eatenDays.length ? [fmtInt(avg(eatenDays.map((d) => d.eaten))), perDay()] : ['–'], eatenDays.length ? '' : 'muted',
-      [t('{n} total', { n: fmtInt(sum(eatenDays.map((d) => d.eaten))) }), t('{n} of {d} days logged', { n: eatenDays.length, d: progDays })], 'key-eaten'),
+      [t('{n} total', { n: fmtInt(sum(eatenDays.map((d) => d.eaten))) }), t('{n} of {d} days logged', { n: eatenDays.length, d: progDays })], 'key-eaten', 'eaten'),
     tile2(t('Burned'), burnDays.length ? [fmtInt(avg(burnDays.map((d) => d.burned))), perDay()] : ['–'], burnDays.length ? '' : 'muted',
-      [t('{n} total', { n: fmtInt(sum(burnDays.map((d) => d.burned))) }), t('{x} with burn', { x: days(burnDays.length) })], 'key-burned'),
+      [t('{n} total', { n: fmtInt(sum(burnDays.map((d) => d.burned))) }), t('{x} with burn', { x: days(burnDays.length) })], 'key-burned', 'burned'),
     tile2(t('Net'), aNet != null ? [fmtSigned(aNet), perDay()] : ['–'], aNet != null ? netClass(aNet) : 'muted',
-      [tNet != null ? t('{n} total', { n: fmtSigned(tNet) }) : t('needs burned'), t('{x} with both', { x: days(netDays.length) })]),
+      [tNet != null ? t('{n} total', { n: fmtSigned(tNet) }) : t('needs burned'), t('{x} with both', { x: days(netDays.length) })], '', 'net'),
     tile2(t('Weight'), latest ? [`${fmtKg(latest.kg)} kg`] : ['–'], latest ? '' : 'muted',
       [latest ? t('weighed {date}', { date: fmtDay(latest.date, { month: 'short', day: 'numeric' }) }) : t('no weigh-in yet'),
-        wTxt ? el('span', { class: wChange < 0 ? 'good' : wChange > 0 ? 'warn' : '' }, t('{x} in {d}', { x: wTxt, d: days(progDays) })) : t('no change yet')]),
+        wTxt ? el('span', { class: wChange < 0 ? 'good' : wChange > 0 ? 'warn' : '' }, t('{x} in {d}', { x: wTxt, d: days(progDays) })) : t('no change yet')], '', 'weight'),
   );
   renderStreak();
   renderPlanCard();
@@ -1618,8 +1622,7 @@ function attachReadout(f, data, out, text) {
 function niceMax(v) { const m = Math.pow(10, Math.floor(Math.log10(v || 1))); return Math.ceil(v / m) * m; }
 const dayLabel = (d) => cap(fmtDay(d.date, { weekday: 'short', month: 'short', day: 'numeric' }));
 
-function drawEnergy(data) {
-  const host = $('chartEnergy');
+function drawEnergy(data, host = $('chartEnergy'), out = $('readEnergy')) {
   const max = niceMax(Math.max(1000, ...data.map((d) => Math.max(d.eaten || 0, d.burned || 0))));
   const f = chartFrame(host, data, 150, 0, max, [0, max / 2, max], (t) => (t >= 1000 ? `${t / 1000}k` : t));
   const bw = Math.max(2, Math.min(14, f.step - 2));
@@ -1636,12 +1639,11 @@ function drawEnergy(data) {
   flush();
   data.forEach((d, i) => { if (d.burned != null && progDays <= 30) f.s.append(svg('circle', { cx: f.x(i), cy: f.y(d.burned), r: 3, class: 'dot-burned' })); });
   f.s.append(f.cross);
-  $('readEnergy').textContent = t('Tap the chart for a day’s numbers.');
-  attachReadout(f, data, $('readEnergy'), (d) => t('{day}: eaten {e} · burned {b} kcal', { day: dayLabel(d), e: d.eaten != null ? fmtInt(d.eaten) : '–', b: d.burned != null ? fmtInt(d.burned) : '–' }));
+  out.textContent = t('Tap the chart for a day’s numbers.');
+  attachReadout(f, data, out, (d) => t('{day}: eaten {e} · burned {b} kcal', { day: dayLabel(d), e: d.eaten != null ? fmtInt(d.eaten) : '–', b: d.burned != null ? fmtInt(d.burned) : '–' }));
 }
 
-function drawNet(data) {
-  const host = $('chartNet');
+function drawNet(data, host = $('chartNet'), out = $('readNet')) {
   const vals = data.map((d) => d.net).filter((v) => v != null);
   const lim = niceMax(Math.max(500, ...vals.map((v) => Math.abs(v))));
   const f = chartFrame(host, data, 130, -lim, lim, [-lim, 0, lim], (t) => (t === 0 ? '0' : `${t > 0 ? '+' : '−'}${Math.abs(t) >= 1000 ? `${Math.abs(t) / 1000}k` : Math.abs(t)}`));
@@ -1653,12 +1655,11 @@ function drawNet(data) {
     f.s.append(svg('rect', { x: f.x(i) - bw / 2, y: Math.min(y0, y1), width: bw, height: Math.max(1, Math.abs(y1 - y0)), rx: Math.min(3, bw / 2), class: 'bar-' + netClass(d.net) }));
   });
   f.s.append(f.cross);
-  $('readNet').textContent = t(vals.length ? 'Below the line is a deficit.' : 'Add Burned on a few days to see your net.');
-  attachReadout(f, data, $('readNet'), (d) => t('{day}: net {n}', { day: dayLabel(d), n: d.net != null ? `${fmtSigned(d.net)} kcal` : t('not available') }));
+  out.textContent = t(vals.length ? 'Below the line is a deficit.' : 'Add Burned on a few days to see your net.');
+  attachReadout(f, data, out, (d) => t('{day}: net {n}', { day: dayLabel(d), n: d.net != null ? `${fmtSigned(d.net)} kcal` : t('not available') }));
 }
 
-function drawWeight(data) {
-  const host = $('chartWeight');
+function drawWeight(data, host = $('chartWeight'), out = $('readWeight')) {
   const pts = data.map((d, i) => ({ i, v: d.weight })).filter((p) => p.v != null);
   const all = [...pts.map((p) => p.v), goalLow(), goalHigh()];
   const lo = Math.floor(Math.min(...all) - 1); const hi = Math.ceil(Math.max(...all) + 1);
@@ -1672,8 +1673,8 @@ function drawWeight(data) {
   if (tp.length > 1) f.s.append(svg('polyline', { points: tp.join(' '), class: 'line-trend' }));
   pts.forEach((p) => f.s.append(svg('circle', { cx: f.x(p.i), cy: f.y(p.v), r: 3.5, class: 'dot-weight' })));
   f.s.append(f.cross);
-  $('readWeight').textContent = t(pts.length ? 'The bold line is your trend; dots are weigh-ins.' : 'Weigh in from the Today page to see a trend.');
-  attachReadout(f, data, $('readWeight'), (d) => {
+  out.textContent = t(pts.length ? 'The bold line is your trend; dots are weigh-ins.' : 'Weigh in from the Today page to see a trend.');
+  attachReadout(f, data, out, (d) => {
     const tr = trend[d.date] != null ? ` · ${t('trend {kg} kg', { kg: fmtKg(trend[d.date]) })}` : '';
     return `${dayLabel(d)}: ${d.weight != null ? `${fmtKg(d.weight)} kg` : t('no weigh-in')}${tr}`;
   });
@@ -2512,6 +2513,191 @@ function renderTargetsPane() {
   box.replaceChildren(goalBlock, ...blocks,
     el('p', { class: 'set-note' }, t('Dynamic looks at your last 90 days at most (fewer if you’re new) and updates itself once a month. Tap the arrows to update now. Eat up to is what you usually burn minus what your pace needs; it never goes under 1,200. A rough guide, not medical advice.')));
 }
+
+/* ---------- v9b: tap a Progress tile for its own page ----------
+   One page each for Eaten, Burned, Net and Weight, for the range picked on Progress (the range can
+   change here too). About a screen: a big number, a few figures, one breakdown and the chart. */
+let statKind = null;
+function openStat(kind) {
+  statKind = kind;
+  openSheet('statSheet');
+  renderStat();
+  $('statSheet').querySelector('.set-body').scrollTop = 0;
+}
+function renderStat() {
+  const k = statKind;
+  if (!k) return;
+  const data = progressData(progDays);
+  $('statTitle').textContent = { eaten: t('Eaten'), burned: t('Burned'), net: t('Net'), weight: t('Weight') }[k];
+  const range = el('div', { class: 'segmented three small', role: 'radiogroup', 'aria-label': t('Range') });
+  radioGroup(range, [7, 30, 90].map((d) => ({ value: d, label: t('{n} days', { n: d }) })), progDays, (v) => {
+    progDays = v; renderStat(); if (page === 'progress') renderProgress();
+  });
+  const dates = `${fmtDay(data[0].date, { month: 'short', day: 'numeric' })} – ${fmtDay(data[data.length - 1].date, { month: 'short', day: 'numeric' })}`;
+  const view = STAT_VIEWS[k](data);
+  $('statBody').replaceChildren(el('div', { class: 'dd-range' }, range, el('div', { class: 'dd-dates tnum' }, dates)), ...view.nodes);
+  if (view.draw) view.draw();
+}
+
+const ddSum = (a) => a.reduce((s, x) => s + x, 0);
+const ddAvg = (a) => (a.length ? Math.round(ddSum(a) / a.length) : null);
+const ddDays = (n) => t(n === 1 ? '{n} day' : '{n} days', { n });
+const ddShortDay = (d) => cap(fmtDay(d.date, { weekday: 'short', month: 'short', day: 'numeric' }));
+function ddHero(value, unit, sub, cls = '') {
+  return el('div', { class: 'dd-hero' },
+    el('div', { class: 'dd-hero-val tnum ' + cls }, value, unit ? el('small', { class: 'per' }, ` ${unit}`) : null),
+    el('div', { class: 'dd-hero-sub' }, sub));
+}
+function ddFigs(list) {
+  return el('div', { class: 'stats dd-figs' }, list.filter(Boolean).map(([label, val, sub, cls]) => el('div', { class: 'stat' },
+    el('div', { class: 'label' }, label), el('div', { class: 'stat-val tnum ' + (cls || '') }, val), el('div', { class: 'stat-sub' }, sub || ''))));
+}
+function ddBars(title, rows) {
+  const max = Math.max(1, ...rows.map((r) => r.v));
+  return el('section', { class: 'card dd-card' }, el('h3', { class: 'dd-h' }, title),
+    el('div', { class: 'bar-list' }, rows.map((r) => el('div', { class: 'bl-row' },
+      el('div', { class: 'bl-top' }, el('span', { class: 'bl-name' }, r.label), el('span', { class: 'bl-val tnum' }, r.text)),
+      el('div', { class: 'bl-track' }, el('i', { style: `width:${Math.max(2, Math.round((r.v / max) * 100))}%;background:${r.color}` }))))));
+}
+function ddChart(title, legend) {
+  const host = el('div', { class: 'chart' });
+  const out = el('p', { class: 'readout tnum' });
+  const card = el('section', { class: 'chart-card card' },
+    el('div', { class: 'chart-head' }, el('h2', {}, title),
+      legend ? el('div', { class: 'legend' }, ...legend.flatMap(([key, label]) => [el('span', { class: 'key ' + key }), label])) : null),
+    host, out);
+  return { card, host, out };
+}
+const ddEmpty = (text) => el('div', { class: 'card dd-empty' }, text);
+
+const STAT_VIEWS = {
+  eaten(data) {
+    const days = data.filter((d) => d.eaten != null);
+    if (!days.length) return { nodes: [ddEmpty(t('Nothing logged in these days yet.'))] };
+    const from = data[0].date; const to = data[data.length - 1].date;
+    const items = state.entries.filter((e) => e.date >= from && e.date <= to);
+    const total = ddSum(days.map((d) => d.eaten));
+    const hi = days.reduce((a, b) => (b.eaten > a.eaten ? b : a));
+    const lo = days.reduce((a, b) => (b.eaten < a.eaten ? b : a));
+    const tgt = targetOf('eaten');
+    const under = tgt ? days.filter((d) => d.eaten <= tgt).length : null;
+    const tod = BUCKETS.map((b, i) => ({ b, i, s: ddSum(items.filter((e) => e.timeOfDay === b.name).map((e) => e.calories)) })).filter((r) => r.s > 0)
+      .map((r) => ({ label: t(r.b.name), v: r.s, color: TOD_COLORS[r.i], text: `${fmtInt(Math.round(r.s / days.length))} ${t('/day')} · ${Math.round((r.s / total) * 100)}%` }));
+    const byName = new Map();
+    items.forEach((e) => { const key = norm(e.name); const x = byName.get(key) || { name: e.name.trim(), n: 0, kcal: 0 }; x.n += qtyOf(e); x.kcal += e.calories; byName.set(key, x); });
+    const top = [...byName.values()].sort((a, b) => b.kcal - a.kcal).slice(0, 5)
+      .map((x) => ({ label: x.n > 1 ? `${x.name} × ${x.n}` : x.name, v: x.kcal, color: 'var(--eaten)', text: `${fmtInt(x.kcal)} kcal` }));
+    const ch = ddChart(t('Eaten vs burned'), [['key-eaten', t('Eaten')], ['key-burned', t('Burned')]]);
+    return {
+      nodes: [
+        ddHero(fmtInt(ddAvg(days.map((d) => d.eaten))), t('/day'), t('Average on the {n} days you logged.', { n: days.length })),
+        ddFigs([
+          [t('Total'), fmtInt(total), t('{n} of {d} days logged', { n: days.length, d: data.length })],
+          tgt ? [t('Within target'), `${under}/${days.length}`, t('days at or under {n}', { n: fmtInt(tgt) }), under === days.length ? 'good' : ''] : [t('Items logged'), fmtInt(items.length), t('{n} a day', { n: (items.length / days.length).toFixed(1) })],
+          [t('Highest day'), fmtInt(hi.eaten), ddShortDay(hi)],
+          [t('Lowest day'), fmtInt(lo.eaten), ddShortDay(lo)],
+        ]),
+        ddBars(t('By time of day'), tod),
+        ddBars(t('Top items'), top),
+        ch.card,
+      ],
+      draw: () => drawEnergy(data, ch.host, ch.out),
+    };
+  },
+  burned(data) {
+    const days = data.filter((d) => d.burned != null);
+    if (!days.length) return { nodes: [ddEmpty(t('Add Burned on Today to see this.'))] };
+    const hi = days.reduce((a, b) => (b.burned > a.burned ? b : a));
+    const lo = days.reduce((a, b) => (b.burned < a.burned ? b : a));
+    const tgt = targetOf('burned');
+    const hit = tgt ? days.filter((d) => d.burned >= tgt).length : null;
+    // Average by weekday, Monday first.
+    const wd = [1, 2, 3, 4, 5, 6, 0].map((w) => {
+      const ds = days.filter((d) => new Date(d.date + 'T12:00:00Z').getUTCDay() === w);
+      const sample = ds[0] || null;
+      return sample ? { label: cap(fmtDay(sample.date, { weekday: 'long' })), v: ddAvg(ds.map((d) => d.burned)), color: 'var(--burned)', text: fmtInt(ddAvg(ds.map((d) => d.burned))) } : null;
+    }).filter(Boolean);
+    const ch = ddChart(t('Eaten vs burned'), [['key-eaten', t('Eaten')], ['key-burned', t('Burned')]]);
+    return {
+      nodes: [
+        ddHero(fmtInt(ddAvg(days.map((d) => d.burned))), t('/day'), t('Average on the {n} days with burned.', { n: days.length })),
+        ddFigs([
+          [t('Total'), fmtInt(ddSum(days.map((d) => d.burned))), t('{x} with burn', { x: ddDays(days.length) })],
+          tgt ? [t('Target hit'), `${hit}/${days.length}`, t('days at {n} or more', { n: fmtInt(tgt) }), hit === days.length ? 'good' : ''] : [t('Days missing'), String(data.length - days.length), t('no burned added')],
+          [t('Highest day'), fmtInt(hi.burned), ddShortDay(hi)],
+          [t('Lowest day'), fmtInt(lo.burned), ddShortDay(lo)],
+        ]),
+        ddBars(t('By weekday (average)'), wd),
+        ch.card,
+      ],
+      draw: () => drawEnergy(data, ch.host, ch.out),
+    };
+  },
+  net(data) {
+    const days = data.filter((d) => d.net != null);
+    if (!days.length) return { nodes: [ddEmpty(t('Add Burned on a few days to see your net.'))] };
+    const total = ddSum(days.map((d) => d.net));
+    const best = days.reduce((a, b) => (b.net < a.net ? b : a));
+    const worst = days.reduce((a, b) => (b.net > a.net ? b : a));
+    let run = 0; let longest = 0;
+    data.forEach((d) => { run = d.net != null && netClass(d.net) === 'good' ? run + 1 : 0; longest = Math.max(longest, run); });
+    const count = (c) => days.filter((d) => netClass(d.net) === c).length;
+    const kg = total / KCAL_PER_KG;
+    const ch = ddChart(t('Net per day'), [['key-good', t('Deficit')], ['key-warn', t('Near maint.')], ['key-over', t('Surplus')]]);
+    const a = ddAvg(days.map((d) => d.net));
+    return {
+      nodes: [
+        ddHero(fmtSigned(a), t('/day'), t('Average on the {n} days with both.', { n: days.length }), netClass(a)),
+        ddFigs([
+          [t('Total'), fmtSigned(total), t('roughly {kg} kg', { kg: `${kg > 0 ? '+' : kg < 0 ? '−' : ''}${fmtKg(Math.abs(kg))}` }), netClass(total / days.length)],
+          [t('Longest deficit run'), ddDays(longest), t('days in a row in green')],
+          [t('Best day'), fmtSigned(best.net), ddShortDay(best), netClass(best.net)],
+          [t('Hardest day'), fmtSigned(worst.net), ddShortDay(worst), netClass(worst.net)],
+        ]),
+        ddBars(t('Your days'), [
+          { label: t('Deficit'), v: count('good'), color: 'var(--good)', text: ddDays(count('good')) },
+          { label: t('Near maint.'), v: count('warn'), color: 'var(--warn)', text: ddDays(count('warn')) },
+          { label: t('Surplus'), v: count('over'), color: 'var(--stop)', text: ddDays(count('over')) },
+        ]),
+        ch.card,
+      ],
+      draw: () => drawNet(data, ch.host, ch.out),
+    };
+  },
+  weight(data) {
+    const latest = lastWeight(logicalToday());
+    if (!latest) return { nodes: [ddEmpty(t('Weigh in from the Today page to see a trend.'))] };
+    const w = data.filter((d) => d.weight != null);
+    const kgTxt = (v) => `${fmtKg(v)} kg`;
+    const signed = (v) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${fmtKg(Math.abs(v))} kg`;
+    const change = w.length > 1 ? w[w.length - 1].weight - w[0].weight : null;
+    const lo = w.length ? w.reduce((a, b) => (b.weight < a.weight ? b : a)) : null;
+    const hi = w.length ? w.reduce((a, b) => (b.weight > a.weight ? b : a)) : null;
+    const trend = weightTrend(data[0].date, data[data.length - 1].date);
+    const trendNow = trend[data[data.length - 1].date];
+    const toGo = Math.round((latest.kg - goalHigh()) * 10) / 10;
+    const ch = ddChart(t('Weight'), null);
+    return {
+      nodes: [
+        ddHero(fmtKg(latest.kg), 'kg', t('weighed {date}', { date: fmtDay(latest.date, { month: 'short', day: 'numeric' }) })),
+        ddFigs([
+          [t('Change'), change != null ? signed(change) : '–', change != null ? t('since {date}', { date: fmtDay(w[0].date, { month: 'short', day: 'numeric' }) }) : t('needs 2 weigh-ins'), change != null ? (change < 0 ? 'good' : change > 0 ? 'warn' : '') : 'muted'],
+          [t('To goal'), toGo > 0 ? `${fmtKg(toGo)} kg` : t('At goal'), t('goal {n} kg', { n: fmtNum1(goalHigh()) }), toGo > 0 ? '' : 'good'],
+          [t('Lowest'), lo ? kgTxt(lo.weight) : '–', lo ? ddShortDay(lo) : ''],
+          [t('Highest'), hi ? kgTxt(hi.weight) : '–', hi ? ddShortDay(hi) : ''],
+          [t('Trend'), trendNow != null ? kgTxt(Math.round(trendNow * 10) / 10) : '–', t('smoothed, ignores water swings')],
+          [t('Weigh-ins'), String(w.length), t('in the last {x}', { x: ddDays(data.length) })],
+        ]),
+        ch.card,
+      ],
+      draw: () => drawWeight(data, ch.host, ch.out),
+    };
+  },
+};
+window.addEventListener('resize', () => { if (statKind && topSheet() === $('statSheet')) renderStat(); });
+
+/* v9b: on Progress the flame turns into a calendar with today's date; tap it to go back to Today. */
+$('todayBtn').addEventListener('click', () => goPage('today'));
 
 /* ---------- Go ---------- */
 
