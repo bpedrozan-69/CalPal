@@ -3,19 +3,20 @@
 /* CalPal: everything lives in one localStorage key. No network, no accounts. */
 
 const STORE_KEY = 'calpal';
-const SCHEMA = 5;
-const DAY_START_HOUR = 4; // the day ends at 4 AM: 00:00-03:59 belongs to the previous date
+const SCHEMA = 6;
+const DAY_START_HOUR = 0; // days run midnight to midnight (v7c), like Google Health's burned total
 const BACKUP_DAYS = 30; // remind after this many days without a backup
 const NEAR_MAINTENANCE = 200; // net above -200 kcal counts as "near maintenance" (amber)
 
+// Late Night (12–4 AM) is the start of the day, not the end of the one before.
 const BUCKETS = [
+  { name: 'Late Night', short: 'Late Night', hours: '12–4' },
   { name: 'Dawn', short: 'Dawn', hours: '4–8' },
   { name: 'Morning', short: 'Morning', hours: '8–12' },
   { name: 'Early Afternoon', short: 'Early Aft.', hours: '12–3' },
   { name: 'Afternoon', short: 'Afternoon', hours: '3–6' },
   { name: 'Evening', short: 'Evening', hours: '6–9' },
   { name: 'Night', short: 'Night', hours: '9–12' },
-  { name: 'Late Night', short: 'Late Night', hours: '12–4' },
 ];
 // Built-in tags. Starred (pinned) ones show first in the log sheet; the rest sit under "More".
 // Meal and Fast food are the catch-alls: anything that fits nowhere else goes there.
@@ -306,6 +307,17 @@ const MIGRATIONS = {
     }
     return { ...s, schema: 5, entries, presets, tags, settings: { burnNudge: true, ...(s.settings || {}) } };
   },
+  // v6 (CalPal v7c): days run midnight to midnight. Late Night entries (12–4 AM) used to be filed
+  // under the evening before; they move to the date they really happened on. Never into the future.
+  6: (s) => {
+    const today = logicalToday();
+    const entries = s.entries.map((e) => {
+      if (e.timeOfDay !== 'Late Night' || !/^\d{4}-\d{2}-\d{2}$/.test(e.date || '')) return e;
+      const next = addDays(e.date, 1);
+      return next <= today ? { ...e, date: next } : e;
+    });
+    return { ...s, schema: 6, entries };
+  },
 };
 
 function migrate(raw) {
@@ -493,7 +505,7 @@ function renderWeight() {
 }
 
 // The sky at each time of day: a small coloured mark on each feed heading.
-const TOD_COLORS = ['#F2A7B8', '#F2C94C', '#F59E5B', '#E8875B', '#A48BF5', '#5B7BE0', '#7C78C8'];
+const TOD_COLORS = ['#7C78C8', '#F2A7B8', '#F2C94C', '#F59E5B', '#E8875B', '#A48BF5', '#5B7BE0']; // same order as BUCKETS
 
 function renderFeed(flashIds = []) {
   const feed = $('feed');
@@ -642,7 +654,7 @@ function lastSafeAt() {
 function renderNudge() {
   const y = addDays(logicalToday(), -1);
   const hour = new Date().getHours();
-  const morning = hour >= 4 && hour < 14;
+  const morning = hour < 14; // yesterday's burned is final from midnight
   const had = entriesFor(y).length > 0 || state.dailyBurned[y] != null;
   const show = !!state.settings.burnNudge && morning && had && state.settings.burnNudgeDone !== y
     && page === 'today' && selected === logicalToday();
@@ -1808,7 +1820,7 @@ function buildTxt(days, end) {
   const first = dates[0];
   const last = dates[dates.length - 1];
   const title = first === last ? fmtLongEn(last) : `${fmtLongEn(first)} – ${fmtLongEn(last)}`;
-  const lines = [`CALORIE & ENERGY LOG (${title})`, 'Goal weight: 80–83 kg. Day runs 4 AM to 4 AM (Late Night = after midnight).'];
+  const lines = [`CALORIE & ENERGY LOG (${title})`, 'Goal weight: 80–83 kg. Days run midnight to midnight (Late Night = 12–4 AM, the start of the day).'];
   if (!list.length) { lines.push('', 'No data in this range.'); return lines.join('\n') + '\n'; }
   if (list.length > 1) {
     const withFood = list.filter((d) => d.items.length);
@@ -1918,7 +1930,7 @@ $('saveCsv').addEventListener('click', async () => {
   if (await deliverFile(exportName('csv'), buildCsv(rangeDays), 'text/csv')) markExported();
 });
 
-/* ---------- Dates: picker + rollover at 4 AM ---------- */
+/* ---------- Dates: picker + rollover at midnight ---------- */
 
 $('datePicker').addEventListener('change', (e) => selectDate(e.target.value));
 $('logBtn').addEventListener('click', () => openLog());
@@ -1926,13 +1938,25 @@ $('logBtn').addEventListener('click', () => openLog());
 function checkRollover() {
   const t = logicalToday();
   if (t !== shownToday) {
-    if (selected === shownToday) selected = t; // follow "today" across 4 AM
+    if (selected === shownToday) selected = t; // follow "today" across midnight
     shownToday = t;
     render();
   }
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkRollover(); swUpdate(); } });
-setInterval(checkRollover, 60000);
+// Switch right at 00:00 while the app is open, and check again whenever it comes back to the screen
+// (iOS pauses timers in the background, so the timer alone is not enough).
+let midnightT = null;
+function armMidnight() {
+  clearTimeout(midnightT);
+  const now = new Date();
+  const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 1);
+  midnightT = setTimeout(() => { checkRollover(); armMidnight(); }, Math.min(next - now, 3600000));
+}
+armMidnight();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkRollover(); armMidnight(); swUpdate(); } });
+window.addEventListener('pageshow', () => { checkRollover(); armMidnight(); });
+window.addEventListener('focus', checkRollover);
+setInterval(checkRollover, 30000);
 
 // Another tab changed the data: reload it instead of overwriting it later.
 window.addEventListener('storage', (e) => { if (e.key === STORE_KEY) { state = load(); render(); } });
