@@ -7,17 +7,23 @@
 (function () {
   const DONE_KEY = 'tour-done';
   const steps = () => [
-    { sel: '#logBtn', title: t('Log food or drink'), text: t('Tap here to add a meal or a drink: when, what, how many kcal and a tag. Your favourites sit at the top. In the list, swipe a row left to delete it, right to save it as a preset.') },
-    { sel: '#burnedBtn', title: t('Burned'), text: t('Copy the day’s burned total from Google Health / Fitbit. Days run midnight to midnight, like Google Health.') },
+    { sel: '#logBtn', title: t('Log food or drink'), text: t('Tap here to add a meal or a drink. Next, a quick look inside.') },
+    // v10: a walk through the log sheet. inLog steps open it (and the rest close it), so Back works too.
+    { sel: '#todPills', inLog: true, title: t('When'), text: t('Pick the time of day. It’s already set to now; change it if you’re logging something from earlier.') },
+    { sel: '#itemList', inLog: true, title: t('What and how much'), text: t('Type what you had and its kcal. As you type, chips under it suggest things you’ve logged before: tap one to fill both. “Add another item” logs a whole meal in one go.') },
+    { sel: '#catChips', inLog: true, title: t('Tags'), text: t('A tag says what kind of thing it is: coffee, snack, drink and so on. It colours the row in your list and floats softly behind your day. Make your own in Menu, Tags.') },
+    { sel: '#logSheet .star', inLog: true, title: t('Presets'), text: t('Tick this to keep the item as a preset, your saved go-to items. Star up to 5 in Menu, Presets and they sit at the top of this sheet as Favourites: one tap fills them in. In the list, swipe a row right to save it as a preset, or left to delete it.') },
+    { sel: '#burnedBtn', title: t('Burned'), text: t('Add the day’s burned total from your fitness tracker or watch, or your own estimate. Days run midnight to midnight.') },
     { sel: '.balance .metric:last-child', title: t('Net'), text: t('Net = eaten − burned. Green is a deficit, amber is near maintenance, red means you ate more than you burned.') },
     { sel: '.dates-row', title: t('Your days'), text: t('Tap a day to see it. Dots: green = deficit, amber = near maintenance, red = surplus, grey = logged without burned. Today has the bright outline.') },
     { sel: '#streakBtn', title: t('Your streak'), text: t('Days in a row with something logged. Tap the flame to open Progress: totals, charts and a plan. Tap any tile there for the details; the calendar takes you back to Today.') },
     { sel: '#menuBtn', title: t('Menu'), text: t('Share with Gemini, back up, presets, tags, past days and your daily target. Settings (language, theme, targets, tour, privacy) sit at the bottom.') },
-    { sel: null, title: t('Add to Home Screen so iPhone keeps your data'),
-      text: standalone() ? t('You’re already using CalPal from the Home Screen, so iPhone keeps your data. Back up now and then from the menu.')
-        : t('1. In Safari, tap the Share button.\n2. Scroll down and tap “Add to Home Screen”.\n3. Tap Add, then open CalPal from its icon.') },
+    { sel: null, title: t('Add to Home Screen so your phone keeps your data'),
+      text: standalone() ? t('You’re already using CalPal from the Home Screen, so your phone keeps your data. Back up now and then from the menu.')
+        : t('iPhone: in Safari, tap Share, then “Add to Home Screen”.\nAndroid: in Chrome, tap ⋮, then “Add to Home screen” or “Install app”.\nThen open CalPal from its icon.') },
   ];
   const standalone = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+  const logOpen = () => !document.getElementById('logSheet').hidden;
   const visible = (el) => { if (!el) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && !el.closest('[hidden]'); };
   const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -54,8 +60,13 @@
     else if (e.key === 'ArrowLeft') go(-1);
   }
 
+  let wait = 0;
   function show() {
     const s = list[i];
+    // Open or close the log sheet for this step, then give it a moment to slide in or out.
+    let moved = false;
+    if (s.inLog && !logOpen()) { window.openLog(); moved = true; }
+    else if (!s.inLog && logOpen()) { window.closeSheet(true); moved = true; }
     target = s.sel ? document.querySelector(s.sel) : null;
     if (target) target.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' });
     const c = ui.card;
@@ -67,7 +78,8 @@
     c.querySelector('.tour-back').textContent = t('Back');
     c.querySelector('.tour-back').hidden = i === 0;
     c.querySelector('.tour-next').textContent = i === list.length - 1 ? t('Done') : t('Next');
-    place();
+    clearTimeout(wait);
+    if (moved && !calm()) { ui.spot.classList.add('none'); wait = setTimeout(() => { if (target) target.scrollIntoView({ block: 'nearest' }); place(); }, 380); } else place();
     c.querySelector('.tour-next').focus({ preventScroll: true });
   }
 
@@ -105,6 +117,8 @@
   function end() {
     try { localStorage.setItem(DONE_KEY, '1'); } catch (_) { /* private mode: it may show again */ }
     if (!ui) return;
+    clearTimeout(wait);
+    if (logOpen()) window.closeSheet(true);
     window.removeEventListener('resize', place);
     window.removeEventListener('scroll', place, true);
     document.removeEventListener('keydown', onKey);
@@ -114,7 +128,7 @@
 
   window.startTour = function () {
     if (ui) end();
-    list = steps().filter((s) => !s.sel || visible(document.querySelector(s.sel)));
+    list = steps().filter((s) => !s.sel || s.inLog || visible(document.querySelector(s.sel)));
     if (!list.length) return;
     i = 0;
     build();
@@ -133,7 +147,20 @@
     document.getElementById('privacyBody').innerHTML = PRIVACY_HTML;
     document.getElementById('privacyBody').querySelector('[data-slot]')?.remove();
     document.getElementById('privacyUpdated').textContent = `Last updated ${PRIVACY_UPDATED}`;
-    document.getElementById('privacyScroll').scrollTop = 0;
+    const box = document.getElementById('privacyScroll');
+    box.scrollTop = 0;
+    // v10: "Got it" stays greyed out until you've reached the end once (then it stays on).
+    const ok = document.getElementById('privacyOk');
+    const more = document.getElementById('privacyMore');
+    ok.disabled = true; more.hidden = false;
+    const check = () => {
+      if (box.scrollTop + box.clientHeight >= box.scrollHeight - 24) {
+        ok.disabled = false; more.hidden = true;
+        box.removeEventListener('scroll', check);
+      }
+    };
+    box.addEventListener('scroll', check, { passive: true });
+    requestAnimationFrame(() => requestAnimationFrame(check)); // a short text that fits needs no scroll
     // However it closes (Got it, ×, Escape), it counts as seen; the next step starts only once
     // the sheet is fully gone (hidden is set after the closing animation).
     const watch = new MutationObserver(() => {

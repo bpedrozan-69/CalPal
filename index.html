@@ -228,9 +228,23 @@
       <div class="grabber" aria-hidden="true"></div>
       <div class="sheet-head set-head">
         <h2 id="statTitle">Eaten</h2>
+        <button id="statInsights" type="button" class="insight-btn"><span data-icon="bulb" data-size="18"></span><span>Insights</span></button>
         <button type="button" class="close-x" data-close aria-label="Close" data-icon="close" data-size="29"></button>
       </div>
       <div id="statBody" class="set-body"></div>
+    </div>
+  </div>
+
+  <!-- v10: Insights for a Progress tile page (stacks on top of it) -->
+  <div id="insightSheet" class="sheet settings-sheet stat-sheet insight-sheet" hidden>
+    <div class="sheet-backdrop" data-close></div>
+    <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="insightTitle">
+      <div class="grabber" aria-hidden="true"></div>
+      <div class="sheet-head set-head">
+        <h2 id="insightTitle">Insights</h2>
+        <button type="button" class="close-x" data-close aria-label="Close" data-icon="close" data-size="29"></button>
+      </div>
+      <div id="insightBody" class="set-body"></div>
     </div>
   </div>
 
@@ -249,6 +263,7 @@
             <button type="button" class="set-row" data-pane="paneGeneral" style="--tint:#9B958C"><span class="tool-ico" data-icon="gear" data-size="18"></span><span class="set-name">General<small>Language, own time per item</small></span><span class="chev" data-icon="chevRight" data-size="16"></span></button>
             <button type="button" class="set-row" data-pane="paneAppearance" style="--tint:#A48BF5"><span class="tool-ico" data-icon="moon" data-size="18"></span><span class="set-name">Appearance<small id="setAppearanceVal"></small></span><span class="chev" data-icon="chevRight" data-size="16"></span></button>
             <button type="button" class="set-row" data-pane="paneTargets" style="--tint:#3D8FD6"><span class="tool-ico" data-icon="target" data-size="18"></span><span class="set-name">Targets &amp; goal<small>Eaten, burned, water, goal weight</small></span><span class="chev" data-icon="chevRight" data-size="16"></span></button>
+            <button type="button" class="set-row" data-pane="paneProfile" style="--tint:#E0A458"><span class="tool-ico" data-icon="person" data-size="18"></span><span class="set-name">Profile<small id="setProfileVal">Age, height</small></span><span class="chev" data-icon="chevRight" data-size="16"></span></button>
             <button type="button" class="set-row" data-pane="paneReminders" style="--tint:#C9772B"><span class="tool-ico" data-icon="flame" data-size="18"></span><span class="set-name">Reminders<small>Morning burn reminder</small></span><span class="chev" data-icon="chevRight" data-size="16"></span></button>
           </div>
           <div class="set-group">
@@ -280,6 +295,10 @@
 
         <div id="paneTargets" class="set-pane" data-title="Targets &amp; goal" hidden>
           <div id="targetsBox" class="targets-box"></div>
+        </div>
+
+        <div id="paneProfile" class="set-pane" data-title="Profile" hidden>
+          <div id="profileBox" class="targets-box"></div>
         </div>
 
         <div id="paneReminders" class="set-pane" data-title="Reminders" hidden>
@@ -350,6 +369,10 @@
       </div>
       <p id="numHint" class="hint"></p>
       <input id="numInput" class="field kcal big" type="text" inputmode="numeric" enterkeyhint="done">
+      <div id="numFtIn" class="ftin" hidden>
+        <label><input id="numFt" class="field kcal big" type="text" inputmode="numeric" placeholder="5" aria-label="Feet"><span>ft</span></label>
+        <label><input id="numIn" class="field kcal big" type="text" inputmode="decimal" placeholder="10" aria-label="Inches" enterkeyhint="done"><span>in</span></label>
+      </div>
       <div id="numError" class="error" hidden></div>
       <div class="sheet-actions">
         <button id="numClear" type="button" class="ghost danger">Clear</button>
@@ -427,7 +450,8 @@
       <p class="privacy-updated"><span>Privacy &amp; terms</span> · <span id="privacyUpdated"></span></p>
       <div id="privacyScroll" class="privacy-scroll"><div id="privacyBody" class="privacy-doc"></div></div>
       <div class="sheet-actions">
-        <button id="privacyOk" type="button" class="primary">Got it</button>
+        <button id="privacyOk" type="button" class="primary" disabled>Got it</button>
+        <p id="privacyMore" class="privacy-more">Scroll to the end to continue</p>
       </div>
     </div>
   </div>

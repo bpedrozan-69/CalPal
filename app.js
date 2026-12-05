@@ -4,7 +4,11 @@
 
 const STORE_KEY = 'calpal';
 const SCHEMA = 6;
-const DAY_START_HOUR = 0; // days run midnight to midnight (v7c), like Google Health's burned total
+// v10: "Reach it in" slots (weeks), and the fastest pace a plan asks for.
+const WEEK_SLOTS = [2, 4, 6, 8, 12, 16, 20, 26, 39, 52];
+const MAX_PACE = 1; // kg a week
+const FALLBACK_PACE = 0.5; // before the first weigh-in
+const DAY_START_HOUR = 0; // days run midnight to midnight (v7c), like most trackers' burned totals
 const BACKUP_DAYS = 30; // remind after this many days without a backup
 const NEAR_MAINTENANCE = 200; // net above -200 kcal counts as "near maintenance" (amber)
 
@@ -229,6 +233,8 @@ const ICON_PATHS = {
   trash: '<path d="M4.5 6.5h15"/><path d="M9.5 6.5V4.5h5v2"/><path d="M6.5 6.5l.9 12.6a1.5 1.5 0 0 0 1.5 1.4h6.2a1.5 1.5 0 0 0 1.5-1.4l.9-12.6"/><path d="M10 10.5v6M14 10.5v6"/>',
   chevLeft: '<path d="M15 6l-6 6 6 6"/>',
   repeat: '<path d="M4.5 11V9.5a3 3 0 0 1 3-3h11M15.5 3.5l3 3-3 3"/><path d="M19.5 13v1.5a3 3 0 0 1-3 3h-11M8.5 20.5l-3-3 3-3"/>',
+  person: '<circle cx="12" cy="8" r="3.6"/><path d="M4.8 20c.6-3.9 3.5-6.2 7.2-6.2s6.6 2.3 7.2 6.2"/>',
+  bulb: '<path d="M9 17.5h6M9.8 20.5h4.4"/><path d="M12 3.5a5.6 5.6 0 0 0-3.4 10c.6.5 1 1.2 1 2v.4h4.8v-.4c0-.8.4-1.5 1-2A5.6 5.6 0 0 0 12 3.5z"/>',
 };
 // Icons a custom tag can use (everything above the UI block).
 const TAG_ICONS = Object.keys(ICON_PATHS).slice(0, Object.keys(ICON_PATHS).indexOf('close'));
@@ -351,7 +357,27 @@ function migrate(raw) {
   delete s.settings.target;
   const g = s.settings.goal && typeof s.settings.goal === 'object' ? s.settings.goal : {};
   if (!['moving', 'still', 'off'].includes(s.settings.bg)) s.settings.bg = 'moving';
-  s.settings.goal = { weight: Number.isFinite(g.weight) ? g.weight : 83, pace: [0.25, 0.5, 0.75, 1].includes(g.pace) ? g.pace : 0.5 };
+  // v10: the pace switch became "reach it in N weeks" (a date). An old pace turns into the slot
+  // nearest to what that pace would take, from the latest weigh-in.
+  const gw = Number.isFinite(g.weight) ? g.weight : 83;
+  let weeks = WEEK_SLOTS.includes(g.weeks) ? g.weeks : null;
+  let by = typeof g.by === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(g.by) ? g.by : null;
+  if (!weeks || !by) {
+    const days = Object.keys(s.weights || {}).filter((d) => Number.isFinite(s.weights[d])).sort();
+    const last = days.length ? s.weights[days[days.length - 1]] : null;
+    const pace = [0.25, 0.5, 0.75, 1].includes(g.pace) ? g.pace : 0.5;
+    const want = last != null && last > gw ? (last - gw) / pace : 16;
+    weeks = WEEK_SLOTS.reduce((a, b) => (Math.abs(b - want) < Math.abs(a - want) ? b : a));
+    weeks = WEEK_SLOTS.find((w) => w >= weeks && (last == null || (last - gw) / w <= MAX_PACE + 1e-9)) || 52;
+    by = addDays(logicalToday(), weeks * 7);
+  }
+  s.settings.goal = { weight: gw, weeks, by };
+  const pr = s.settings.profile && typeof s.settings.profile === 'object' ? s.settings.profile : {};
+  s.settings.profile = {
+    age: Number.isFinite(pr.age) && pr.age >= 10 && pr.age <= 120 ? pr.age : null,
+    heightCm: Number.isFinite(pr.heightCm) && pr.heightCm >= 100 && pr.heightCm <= 250 ? pr.heightCm : null,
+    units: pr.units === 'ftin' ? 'ftin' : 'cm',
+  };
   if (!s.meta || typeof s.meta !== 'object') s.meta = { createdAt: Date.now() }; // a hand-edited or partial file must not break the app
   if (!Array.isArray(s.tags) || !s.tags.length) s.tags = DEFAULT_TAGS.map((t) => ({ ...t }));
   return s;
@@ -844,6 +870,7 @@ function closeSheet(all = false) {
     const s = sheetStack.pop();
     if (s) hideLayer(s);
     if (topSheet()) showLayer(topSheet());
+    if (topSheet() === $('insightSheet')) renderInsight();
     // Back on the menu: its target and backup lines may have changed in Settings.
     if (topSheet() === $('drawer')) { renderTargetSetting(); renderDataCard(); }
   }
@@ -1226,6 +1253,7 @@ function openNum(mode, date = selected) {
   numDate = date;
   const i = $('numInput');
   const day = fmtDay(date, { month: 'short', day: 'numeric' });
+  const ftin = mode === 'height' && state.settings.profile.units === 'ftin';
   if (mode === 'target' || mode === 't-eaten') {
     numMode = 't-eaten';
     $('numTitle').textContent = t('Daily target');
@@ -1235,7 +1263,7 @@ function openNum(mode, date = selected) {
     i.value = state.settings.targets.eaten.manual ? String(state.settings.targets.eaten.manual) : '';
   } else if (mode === 't-burned') {
     $('numTitle').textContent = t('Burn target');
-    $('numHint').textContent = t('How much you aim to burn in a day (kcal), as Google Health / Fitbit counts it. Clear it to turn it off.');
+    $('numHint').textContent = t('How much you aim to burn in a day (kcal), as your tracker counts it. Clear it to turn it off.');
     i.inputMode = 'numeric';
     i.placeholder = '3000';
     i.value = state.settings.targets.burned.manual ? String(state.settings.targets.burned.manual) : '';
@@ -1257,9 +1285,23 @@ function openNum(mode, date = selected) {
     i.inputMode = 'decimal';
     i.placeholder = '83';
     i.value = fmtNum1(goalHigh());
+  } else if (mode === 'age') {
+    $('numTitle').textContent = t('Age');
+    $('numHint').textContent = t('Your age in years. Clear it to remove it.');
+    i.inputMode = 'numeric';
+    i.placeholder = '35';
+    i.value = state.settings.profile.age != null ? String(state.settings.profile.age) : '';
+  } else if (mode === 'height') {
+    const cm = state.settings.profile.heightCm;
+    $('numTitle').textContent = t('Height');
+    $('numHint').textContent = ftin ? t('Your height in feet and inches. Clear it to remove it.') : t('Your height in centimetres, e.g. 178. It shows in metres.');
+    i.inputMode = 'numeric';
+    i.placeholder = '178';
+    i.value = cm != null ? String(Math.round(cm)) : '';
+    if (cm != null) { const inch = Math.round(cm / 2.54); $('numFt').value = String(Math.floor(inch / 12)); $('numIn').value = String(inch % 12); } else { $('numFt').value = ''; $('numIn').value = ''; }
   } else if (mode === 'burned') {
     $('numTitle').textContent = t('Burned · {day}', { day });
-    $('numHint').textContent = t('Total from Google Health / Fitbit (kcal).');
+    $('numHint').textContent = t('The day’s total from your fitness tracker or watch, or your own estimate (kcal).');
     i.inputMode = 'numeric';
     i.placeholder = 'kcal';
     i.value = state.dailyBurned[date] != null ? String(state.dailyBurned[date]) : '';
@@ -1274,8 +1316,9 @@ function openNum(mode, date = selected) {
     i.value = state.weights[date] != null ? fmtKg(state.weights[date]) : '';
   }
   $('numError').hidden = true;
+  i.hidden = ftin; $('numFtIn').hidden = !ftin;
   openSheet('numSheet', { stack: fromDrawer() || topSheet() === $('settingsSheet') });
-  i.focus();
+  (ftin ? $('numFt') : i).focus();
 }
 $('targetRow').addEventListener('click', () => openNum('t-eaten'));
 $('targetSetting').addEventListener('click', () => openSettings('paneTargets'));
@@ -1297,8 +1340,18 @@ $('nudgeDismiss').addEventListener('click', () => { state.settings.burnNudgeDone
 $('burnNudgeToggle').addEventListener('change', (e) => { state.settings.burnNudge = e.target.checked; save(); renderNudge(); });
 $('numForm').addEventListener('submit', (e) => {
   e.preventDefault();
-  const raw = $('numInput').value.trim().replace(',', '.');
   const err = (m) => { $('numError').textContent = m; $('numError').hidden = false; };
+  if (numMode === 'height' && state.settings.profile.units === 'ftin') {
+    const fr = $('numFt').value.trim(); const ir = $('numIn').value.trim().replace(',', '.');
+    if (fr === '' && ir === '') return clearNum();
+    const ft = Number(fr || 0); const inch = Number(ir || 0);
+    const cm = Math.round((ft * 12 + inch) * 2.54 * 10) / 10;
+    if (!/^\d+$/.test(fr || '0') || !Number.isFinite(inch) || inch < 0 || inch >= 12 || cm < 100 || cm > 250) return err(t('Feet from 3 to 8, inches from 0 to 11, please.'));
+    state.settings.profile.heightCm = cm;
+    save(); closeSheet(); afterNum();
+    return;
+  }
+  const raw = $('numInput').value.trim().replace(',', '.');
   if (raw === '') return clearNum();
   const n = Number(raw);
   if (numMode === 't-eaten' || numMode === 't-burned') {
@@ -1320,9 +1373,26 @@ $('numForm').addEventListener('submit', (e) => {
     save(); closeSheet(); afterNum();
     return;
   }
+  if (numMode === 'age') {
+    if (!/^\d+$/.test(raw) || n < 10 || n > 120) return err(t('A whole number from 10 to 120, please.'));
+    state.settings.profile.age = n;
+    save(); closeSheet(); afterNum();
+    return;
+  }
+  if (numMode === 'height') {
+    if (!Number.isFinite(n) || n < 100 || n > 250) return err(t('Height in cm from 100 to 250, e.g. 178.'));
+    state.settings.profile.heightCm = Math.round(n * 10) / 10;
+    save(); closeSheet(); afterNum();
+    return;
+  }
   if (numMode === 'goal') {
     if (!Number.isFinite(n) || n < 30 || n > 300) return err(t('Weight in kg, e.g. 84.6'));
-    state.settings.goal.weight = Math.round(n * 10) / 10;
+    const g = state.settings.goal;
+    g.weight = Math.round(n * 10) / 10;
+    const now = currentWeight();
+    if (now != null && !slotOk(Math.max(1, daysBetween(logicalToday(), g.by) / 7), now - g.weight)) {
+      g.weeks = WEEK_SLOTS.find((w) => slotOk(w, now - g.weight)) || 52; g.by = addDays(logicalToday(), g.weeks * 7);
+    }
     refreshDynamic(true, 'net');
     save(); closeSheet(); afterNum();
     return;
@@ -1339,6 +1409,7 @@ $('numForm').addEventListener('submit', (e) => {
 });
 function clearNum() {
   if (numMode === 'goal') { closeSheet(); return; } // a goal weight can be changed, not removed
+  if (numMode === 'age' || numMode === 'height') { state.settings.profile[numMode === 'age' ? 'age' : 'heightCm'] = null; save(); closeSheet(); afterNum(); return; }
   if (numMode.startsWith('t-')) Object.assign(state.settings.targets[numMode.slice(2)], { manual: null, mode: 'off' });
   else if (numMode === 'burned') delete state.dailyBurned[numDate]; else delete state.weights[numDate];
   save(); closeSheet(); afterNum();
@@ -2306,7 +2377,6 @@ if ('serviceWorker' in navigator) {
    (pace kg a week × 7,700 kcal ÷ 7). Eating never goes under 1,200; then the burn goes up instead.
    All local, all from your numbers. A rough guide, not medical advice. */
 const TARGET_KEYS = ['eaten', 'burned', 'water', 'net'];
-const PACES = [0.25, 0.5, 0.75, 1];
 const PLAN_MILESTONES = [7, 30, 90, 180, 365];
 const EAT_FLOOR = 1200;
 const DYN_MAX_DAYS = 90;
@@ -2355,26 +2425,37 @@ function currentWeight() {
   return tr != null ? tr : last ? last.kg : null;
 }
 
+// v10: the pace comes from the goal date: what's left to lose over the weeks left, never more
+// than 1 kg a week. Before the first weigh-in it's 0.5 kg a week.
+function weeksLeft() { return Math.max(1, daysBetween(logicalToday(), state.settings.goal.by) / 7); }
+function goalPace() {
+  const now = currentWeight();
+  if (now == null) return FALLBACK_PACE;
+  const toLose = now - state.settings.goal.weight;
+  if (toLose <= 0) return 0;
+  return Math.min(MAX_PACE, toLose / weeksLeft());
+}
+const fmtPace = (p) => (Math.round(p * 100) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 });
+const slotOk = (w, toLose) => toLose == null || toLose <= 0 || toLose / w <= MAX_PACE + 1e-9;
+
 function planFrom(av) {
   if (av.burn == null && av.eat == null) return null;
-  const { weight, pace } = state.settings.goal;
+  const { weight } = state.settings.goal;
+  const pace = goalPace();
   const now = currentWeight();
   const toLose = now != null ? Math.round((now - weight) * 10) / 10 : null;
-  const deficit = toLose != null && toLose <= 0 ? 0 : Math.round((pace * KCAL_PER_KG) / 7);
+  const deficit = toLose != null && toLose <= 0 ? 0 : round50((pace * KCAL_PER_KG) / 7);
   let burn = av.burn != null ? round50(av.burn) : null;
   let eat = round50((burn != null ? burn : av.eat) - deficit);
   let raised = false;
   if (eat < EAT_FLOOR) { eat = EAT_FLOOR; if (burn != null) { burn = round50(EAT_FLOOR + deficit); raised = true; } }
-  return { eat, burn, deficit, toLose, raised, av };
+  return { eat, burn, deficit, toLose, raised, av, pace };
 }
 
-// v9d: the Net target is a daily deficit. Dynamic = what your pace needs (pace × 7,700 / 7, to the
-// nearest 50), or 0 (stay at maintenance) once you're at your goal weight.
+// v9d: the Net target is a daily deficit. Dynamic = what your goal date needs (pace × 7,700 / 7, to
+// the nearest 50), or 0 (stay at maintenance) once you're at your goal weight.
 function netDeficitFromGoal() {
-  const { weight, pace } = state.settings.goal;
-  const now = currentWeight();
-  if (now != null && now <= weight) return 0;
-  return round50((pace * KCAL_PER_KG) / 7);
+  return round50((goalPace() * KCAL_PER_KG) / 7);
 }
 function dynamicValue(k, span) {
   if (k === 'net') return netDeficitFromGoal();
@@ -2408,14 +2489,14 @@ function refreshDynamic(force = false, only = null) {
 function planView(windowDays, label, actions) {
   const p = planFrom(recentAverages(windowDays));
   if (!p || (p.av.nEat < 3 && p.av.nBurn < 3)) return null;
-  const { weight, pace } = state.settings.goal;
+  const { weight } = state.settings.goal;
   const did = p.av.burn != null && p.av.eat != null
     ? t('Last {n} days: you ate {e} and burned {b} a day on average.', { n: windowDays, e: fmtInt(p.av.eat), b: fmtInt(p.av.burn) })
     : p.av.eat != null ? t('Last {n} days: you ate {e} a day on average.', { n: windowDays, e: fmtInt(p.av.eat) })
       : t('Last {n} days: you burned {b} a day on average.', { n: windowDays, b: fmtInt(p.av.burn) });
   const why = p.toLose == null ? t('Weigh in to aim this at your goal weight.')
     : p.toLose <= 0 ? t('You’re at your goal weight: eat about what you burn.')
-      : t('To lose {p} kg a week toward {g} kg: about {d} kcal a day under what you burn.', { p: String(pace), g: fmtNum1(weight), d: fmtInt(p.deficit) });
+      : t('To lose {p} kg a week toward {g} kg: about {d} kcal a day under what you burn.', { p: fmtPace(p.pace), g: fmtNum1(weight), d: fmtInt(p.deficit) });
   return [
     el('div', { class: 'plan-head' }, el('span', { class: 'info-ico', style: '--tint:#3D8FD6' }, icon('target', 20)),
       el('div', { class: 'info-text' }, el('div', { class: 'label' }, label),
@@ -2484,7 +2565,7 @@ async function drawerFoot(persisted, version) {
   const v = version ? version.replace('kcal-', '') : '';
   const base = `CalPal ${v} · ${t('{n} entries', { n: fmtInt(state.entries.length) })} · ${t('stored on this phone')}`.replace('CalPal  ·', 'CalPal ·');
   foot.replaceChildren(el('span', {}, base));
-  if (!isStandalone() && persisted !== true) foot.append(el('span', { class: 'warn' }, t('Add to Home Screen so iPhone keeps your data.')));
+  if (!isStandalone() && persisted !== true) foot.append(el('span', { class: 'warn' }, t('Add to Home Screen so your phone keeps your data.')));
 }
 
 /* ---------- Settings window: categories, then one page at a time ---------- */
@@ -2515,7 +2596,91 @@ function renderSettings() {
   const th = state.settings.theme || 'system';
   $('setAppearanceVal').textContent = t(th === 'system' ? 'System' : th === 'light' ? 'Light' : 'Dark');
   renderTargetsPane();
+  renderProfilePane();
   storageInfo();
+}
+
+/* ---------- v10: profile (age, height) for Insights ---------- */
+function fmtHeight(cm, units = state.settings.profile.units) {
+  if (cm == null) return null;
+  if (units === 'ftin') {
+    let inch = Math.round(cm / 2.54); const ft = Math.floor(inch / 12); inch -= ft * 12;
+    return `${ft}′ ${inch}″`;
+  }
+  return `${(cm / 100).toFixed(2)} m`;
+}
+function profileSummary() {
+  const p = state.settings.profile;
+  const bits = [p.age != null ? t('{n} years', { n: p.age }) : null, fmtHeight(p.heightCm)].filter(Boolean);
+  return bits.length ? bits.join(' · ') : t('Age, height');
+}
+function renderProfilePane() {
+  const p = state.settings.profile;
+  $('setProfileVal').textContent = profileSummary();
+  const row = (label, value, onClick) => el('button', { type: 'button', class: 'menu-row', onclick: onClick },
+    el('span', { class: 'menu-name' }, label), el('span', { class: 'menu-val tnum' + (value ? '' : ' muted') }, value || t('Not set')), icon('chevRight', 16));
+  const card = el('div', { class: 'set-card' },
+    row(t('Age'), p.age != null ? t('{n} years', { n: p.age }) : null, () => openNum('age')),
+    row(t('Height'), fmtHeight(p.heightCm), () => openNum('height')),
+    el('div', { class: 'set-sub' }, t('Show height in')),
+    el('div', { class: 'segmented small', id: 'unitSeg', role: 'radiogroup', 'aria-label': t('Show height in') }));
+  radioGroup(card.querySelector('#unitSeg'), [{ value: 'cm', label: t('Metres') }, { value: 'ftin', label: t('Feet and inches') }], p.units, (v) => {
+    p.units = v; save(); renderProfilePane();
+  });
+  $('profileBox').replaceChildren(card,
+    el('p', { class: 'set-note' }, t('Optional. Insights on Progress use these to tailor what the ranges mean for you. They stay on this phone.')));
+}
+
+// v10: "Reach it in": a slotted slider (2 to 52 weeks, uneven steps). Slots that would mean losing
+// more than 1 kg a week are greyed out and the thumb won't stop on them.
+function weeksPicker() {
+  const goal = state.settings.goal;
+  const now = currentWeight();
+  const toLose = now != null ? now - goal.weight : null;
+  const ok = WEEK_SLOTS.map((w) => slotOk(w, toLose));
+  const first = Math.max(0, ok.indexOf(true));
+  // The goal moved further away than the date allows (a new goal weight, or weight went up):
+  // move the date to the first slot that works, and say so.
+  const tooSoon = toLose != null && toLose > 0 && daysBetween(logicalToday(), goal.by) > 0 && !slotOk(Math.max(1, daysBetween(logicalToday(), goal.by) / 7), toLose);
+  if (tooSoon) { goal.weeks = WEEK_SLOTS[first]; goal.by = addDays(logicalToday(), goal.weeks * 7); refreshDynamic(true, 'net'); save(); }
+  const idx = Math.max(first, WEEK_SLOTS.indexOf(goal.weeks));
+  const val = el('span', { class: 'menu-val tnum', id: 'weeksVal' });
+  const note = el('div', { class: 'set-sub', id: 'weeksNote' });
+  const range = el('input', { type: 'range', id: 'weeksRange', class: 'weeks-range', min: '0', max: String(WEEK_SLOTS.length - 1), step: '1', 'aria-label': t('Reach it in') });
+  range.value = String(idx);
+  range.style.setProperty('--blocked', `${(first / (WEEK_SLOTS.length - 1)) * 100}%`);
+  const ticks = el('div', { class: 'weeks-ticks', 'aria-hidden': 'true' },
+    ...WEEK_SLOTS.map((w, i) => el('span', { class: ok[i] ? '' : 'off' }, String(w))));
+  const show = (i, live) => {
+    const w = WEEK_SLOTS[i];
+    const by = live ? addDays(logicalToday(), w * 7) : goal.by;
+    const left = Math.round(daysBetween(logicalToday(), by) / 7);
+    val.textContent = t('{n} weeks · by {date}', { n: live ? w : Math.max(0, left), date: fmtDay(by, { month: 'short', day: 'numeric', year: dateOf(by).getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined }) });
+    range.setAttribute('aria-valuetext', val.textContent);
+    ticks.querySelectorAll('span').forEach((x, j) => x.classList.toggle('on', j === i));
+    if (toLose == null) note.textContent = t('Weigh in and this works out your pace. Until then it plans 0.5 kg a week.');
+    else if (toLose <= 0) note.textContent = t('You’re at your goal weight: eat about what you burn.');
+    else {
+      const p = live ? Math.min(MAX_PACE, toLose / w) : goalPace();
+      note.textContent = t('About {p} kg a week: roughly {d} kcal a day under what you burn.', { p: fmtPace(p), d: fmtInt(round50((p * KCAL_PER_KG) / 7)) });
+    }
+    if (!live && daysBetween(logicalToday(), goal.by) <= 0 && toLose > 0) note.textContent = t('Your date has passed. Slide to pick a new one.');
+    else if (!live && tooSoon) note.append(' ', t('Your old date needed over 1 kg a week, so it moved to the first one that doesn’t.'));
+  };
+  range.addEventListener('input', () => {
+    if (+range.value < first) range.value = String(first);
+    show(+range.value, true);
+  });
+  range.addEventListener('change', () => {
+    const i = Math.max(first, +range.value);
+    goal.weeks = WEEK_SLOTS[i]; goal.by = addDays(logicalToday(), goal.weeks * 7);
+    refreshDynamic(true, 'net'); save(); render(); show(i, false);
+    if (first > 0 && +range.value === first) note.append(' ', t('Sooner would mean over 1 kg a week.'));
+  });
+  show(idx, false);
+  return el('div', { class: 'weeks' },
+    el('div', { class: 'weeks-head' }, el('span', { class: 'menu-name' }, t('Reach it in')), val),
+    range, ticks, note);
 }
 
 function renderTargetsPane() {
@@ -2526,11 +2691,7 @@ function renderTargetsPane() {
   const goalBlock = el('div', { class: 'set-card' },
     el('div', { class: 'set-label' }, t('Goal')),
     row(t('Goal weight'), `${fmtNum1(goal.weight)} kg`, () => openNum('goal')),
-    el('div', { class: 'set-sub' }, t('Pace (kg a week)')),
-    el('div', { class: 'segmented four small', id: 'paceSeg', role: 'radiogroup', 'aria-label': t('Pace (kg a week)') }));
-  radioGroup(goalBlock.querySelector('#paceSeg'), PACES.map((v) => ({ value: v, label: String(v) })), goal.pace, (v) => {
-    goal.pace = v; save(); refreshDynamic(true); renderTargetsPane(); render();
-  });
+    weeksPicker());
   const names = { eaten: t('Eat up to'), burned: t('Burn at least'), water: t('Water'), net: t('Net: a deficit of') };
   const unit = (k, v) => (k === 'water' ? t(v === 1 ? '1 glass' : '{n} glasses', { n: v }) : k === 'net' ? netTargetText(v) : `${fmtInt(v)} kcal`);
   const blocks = TARGET_KEYS.map((k) => {
@@ -2548,7 +2709,7 @@ function renderTargetsPane() {
     if (x.mode === 'dynamic') {
       const val = x.dyn != null ? unit(k, x.dyn) : t('Not enough data yet');
       const note = k === 'net'
-        ? (x.dyn ? t('From your pace: {p} kg a week toward {g} kg', { p: String(state.settings.goal.pace), g: fmtNum1(state.settings.goal.weight) }) : t('You’re at your goal weight: stay at maintenance.'))
+        ? (x.dyn ? t('From your goal date: {p} kg a week toward {g} kg', { p: fmtPace(goalPace()), g: fmtNum1(state.settings.goal.weight) }) : t('You’re at your goal weight: stay at maintenance.'))
         : x.dyn != null
         ? t('From your last {n} days · updated {date}', { n: x.dynDays, date: new Date(x.dynAt).toLocaleDateString(LOCALE, { month: 'short', day: 'numeric' }) })
         : t('Needs at least 3 days with this logged.');
@@ -2557,13 +2718,13 @@ function renderTargetsPane() {
         el('button', { type: 'button', class: 'refresh-btn', 'aria-label': t('Refresh from your recent days'), onclick: (ev) => {
           const b = ev.currentTarget; b.classList.remove('spin'); void b.offsetWidth; b.classList.add('spin');
           const span = refreshDynamic(true, k); renderTargetsPane(); render();
-          toast(k === 'net' ? t('Updated from your goal and pace.') : state.settings.targets[k].dyn != null ? t('Updated from your last {n} days.', { n: span }) : t('Not enough data yet'));
+          toast(k === 'net' ? t('Updated from your goal and date.') : state.settings.targets[k].dyn != null ? t('Updated from your last {n} days.', { n: span }) : t('Not enough data yet'));
         } }, icon('repeat', 20))));
     }
     return card;
   });
   box.replaceChildren(goalBlock, ...blocks,
-    el('p', { class: 'set-note' }, t('Dynamic looks at your last 90 days at most (fewer if you’re new) and updates itself once a month. Tap the arrows to update now. Eat up to is what you usually burn minus what your pace needs; it never goes under 1,200. A rough guide, not medical advice.')));
+    el('p', { class: 'set-note' }, t('Dynamic looks at your last 90 days at most (fewer if you’re new) and updates itself once a month. Tap the arrows to update now. Eat up to is what you usually burn minus what your goal date needs; it never goes under 1,200. A rough guide, not medical advice.')));
 }
 
 /* ---------- v9b: tap a Progress tile for its own page ----------
@@ -2752,6 +2913,165 @@ const STAT_VIEWS = {
   },
 };
 window.addEventListener('resize', () => { if (statKind && topSheet() === $('statSheet')) renderStat(); });
+
+/* ---------- v10: Insights (one per Progress tile page) ----------
+   A short pre-written read of what the number means, and a ladder of ranges with your rung marked,
+   for the range picked on the page. All worked out here from your own numbers; nothing is sent
+   anywhere. Age and height (Profile) tailor the ranges. A rough guide, not medical advice. */
+let insightKind = null;
+// Resting burn (Mifflin-St Jeor). The app doesn't ask for sex, so it's a range: the lower figure
+// is the female formula, the higher the male one, and the middle is used for the ladders.
+function restingBurn() {
+  const p = state.settings.profile; const kg = currentWeight();
+  if (p.age == null || p.heightCm == null || kg == null) return null;
+  const base = 10 * kg + 6.25 * p.heightCm - 5 * p.age;
+  return { lo: round50(base - 161), hi: round50(base + 5), mid: base - 78 };
+}
+const kgWeek = (kcalDay) => (Math.abs(kcalDay) * 7) / KCAL_PER_KG;
+const fmtWk = (kg) => (Math.round(kg * 100) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 });
+// Ladder rungs from cut points: n cuts make n+1 rungs, lowest first.
+function rungsFrom(cuts, names, tones, fmt) {
+  return names.map((name, i) => ({
+    name, tone: tones[i],
+    range: i === 0 ? t('under {n}', { n: fmt(cuts[0]) }) : i === cuts.length ? t('{n} or more', { n: fmt(cuts[i - 1]) }) : t('{a} to {b}', { a: fmt(cuts[i - 1]), b: fmt(cuts[i]) }),
+  }));
+}
+const rungAt = (cuts, v) => { let i = 0; while (i < cuts.length && v >= cuts[i]) i++; return i; };
+function ladderView(rungs, at) {
+  return el('ol', { class: 'ladder' }, rungs.map((r, i) => el('li', { class: 'rung' + (i === at ? ' at' : ''), style: `--tone:${r.tone}` },
+    el('i', { 'aria-hidden': 'true' }),
+    el('span', { class: 'rung-name' }, r.name),
+    el('span', { class: 'rung-range tnum' }, r.range),
+    i === at ? el('span', { class: 'rung-you' }, t('You')) : null)));
+}
+
+const INSIGHTS = {
+  eaten(data) {
+    const days = data.filter((d) => d.eaten != null);
+    const burnDays = data.filter((d) => d.burned != null);
+    const out = { intro: t('Eaten is everything you logged, averaged over the days you logged. Days with nothing logged don’t count, so a missed day doesn’t look like a fast.') };
+    if (!days.length) return { ...out, you: t('Nothing logged in these days yet.') };
+    const e = ddAvg(days.map((d) => d.eaten));
+    const rb = restingBurn();
+    const maint = burnDays.length >= 3 ? ddAvg(burnDays.map((d) => d.burned)) : rb ? round50(rb.mid * 1.4) : null;
+    if (maint == null) return { ...out, you: t('You ate about {e} kcal a day on {n} logged days.', { e: fmtInt(e), n: days.length }), ask: t('Add burned on 3 or more days, or your age and height in Profile, to see where this sits.') };
+    const cuts = [0.75, 0.9, 1.1, 1.25].map((x) => round50(maint * x));
+    const names = [t('Far under'), t('Under'), t('About even'), t('Over'), t('Far over')];
+    const at = rungAt(cuts, e);
+    const basis = burnDays.length >= 3 ? t('what you burn on an average day ({m} kcal)', { m: fmtInt(maint) }) : t('what a lightly active day likely burns for you ({m} kcal)', { m: fmtInt(maint) });
+    const notes = [];
+    if (rb && e < rb.lo) notes.push(t('That’s less than your body uses at rest (about {lo}–{hi} kcal). If you logged everything, it’s very low to keep up for long.', { lo: fmtInt(rb.lo), hi: fmtInt(rb.hi) }));
+    if (at <= 1) notes.push(t('Under is where weight comes off. Far under is fast, and harder to stick with.'));
+    else if (at >= 3) notes.push(t('Over means weight tends to go up, unless some burned days are missing.'));
+    return { ...out,
+      you: t('You ate about {e} kcal a day on {n} logged days. Next to {basis}, that’s {rung}.', { e: fmtInt(e), n: days.length, basis, rung: names[at].toLowerCase() }),
+      rungs: rungsFrom(cuts, names, ['var(--warn)', 'var(--good)', 'var(--muted)', 'var(--stop)', 'var(--stop)'], fmtInt), at, notes,
+      unit: t('kcal a day') };
+  },
+  burned(data) {
+    const days = data.filter((d) => d.burned != null);
+    const out = { intro: t('Burned is your whole day: what your body uses at rest, plus digesting food, plus everything you move. Watches and trackers can read high, so treat it as a rough figure.') };
+    if (!days.length) return { ...out, you: t('Add Burned on Today to see this.') };
+    const b = ddAvg(days.map((d) => d.burned));
+    const rb = restingBurn();
+    if (!rb) return { ...out, you: t('You burned about {b} kcal a day on {n} days.', { b: fmtInt(b), n: days.length }), ask: t('Add your age and height in Profile, and a weigh-in, to see how active your days are.') };
+    const x = [1.4, 1.6, 1.8, 2.0];
+    const cuts = x.map((v) => round50(rb.mid * v));
+    const names = [t('Mostly sitting'), t('Lightly active'), t('Active'), t('Very active'), t('Hard training')];
+    const at = rungAt(cuts, b);
+    return { ...out,
+      you: t('You burned about {b} kcal a day. At rest your body uses about {lo}–{hi}, so your days run at about {x} times that: {rung}.', { b: fmtInt(b), lo: fmtInt(rb.lo), hi: fmtInt(rb.hi), x: (b / rb.mid).toFixed(1), rung: names[at].toLowerCase() }),
+      rungs: rungsFrom(cuts, names, ['var(--muted)', 'var(--burned)', 'var(--burned)', 'var(--burned)', 'var(--burned)'], fmtInt), at,
+      notes: [t('The ranges are for your age, height and weight. Moving more lifts the whole day, not just the workout.')],
+      unit: t('kcal a day') };
+  },
+  net(data) {
+    const days = data.filter((d) => d.net != null);
+    const out = { intro: t('Net is eaten minus burned. Below zero is a deficit: you used more than you ate. About 7,700 kcal is 1 kg of body weight, so −550 a day is roughly 0.5 kg a week.') };
+    if (!days.length) return { ...out, you: t('Add Burned on a few days to see your net.') };
+    const n = ddAvg(days.map((d) => d.net));
+    const cuts = [-1000, -750, -500, -200, 0];
+    const names = [t('Very fast loss'), t('Fast loss'), t('Steady loss'), t('Gentle loss'), t('Near maintenance'), t('Surplus')];
+    const fmt = (v) => fmtSigned(v);
+    const rungs = rungsFrom(cuts, names, ['var(--warn)', 'var(--good)', 'var(--good)', 'var(--good)', 'var(--warn)', 'var(--stop)'], fmt);
+    // Show each rung's kg a week next to its kcal.
+    const wk = [[1000, null], [750, 1000], [500, 750], [200, 500], [0, 200], [null, null]];
+    rungs.forEach((r, i) => {
+      const [a, b] = wk[i];
+      if (i === 5) r.sub = t('weight goes up');
+      else if (b == null) r.sub = t('over {kg} kg a week', { kg: fmtWk(kgWeek(a)) });
+      else r.sub = t('{a}–{b} kg a week', { a: fmtWk(kgWeek(a)), b: fmtWk(kgWeek(b)) });
+    });
+    const at = n === 0 ? 4 : rungAt(cuts, n); // 0 itself counts as near maintenance, like the tiles
+    const notes = [];
+    const now = currentWeight();
+    if (now != null) notes.push(t('Many guides suggest losing no more than about 1% of your weight a week: about {kg} kg for you.', { kg: fmtWk(now / 100) }));
+    return { ...out,
+      you: n < 0 ? t('Your average was {n} kcal a day on {d} days with both: about {kg} kg a week down. That’s {rung}.', { n: fmtSigned(n), d: days.length, kg: fmtWk(kgWeek(n)), rung: names[at].toLowerCase() })
+        : t('Your average was {n} kcal a day on {d} days with both: about {kg} kg a week up. That’s {rung}.', { n: fmtSigned(n), d: days.length, kg: fmtWk(kgWeek(n)), rung: names[at].toLowerCase() }),
+      rungs, at, notes, unit: t('kcal a day') };
+  },
+  weight(data) {
+    const out = { intro: t('BMI is your weight divided by your height squared. It’s a quick screen that can’t tell muscle from fat, so read it next to your trend, not on its own.') };
+    const now = currentWeight();
+    if (now == null) return { ...out, you: t('Weigh in from the Today page to see a trend.') };
+    const trend = weightTrend(data[0].date, data[data.length - 1].date);
+    const tds = Object.keys(trend).filter((d) => d >= data[0].date).sort();
+    const notes = [];
+    if (tds.length > 1) {
+      const per = ((trend[tds[tds.length - 1]] - trend[tds[0]]) / Math.max(1, daysBetween(tds[0], tds[tds.length - 1]))) * 7;
+      notes.push(Math.abs(per) < 0.05 ? t('Over these days your trend held steady.')
+        : t(per < 0 ? 'Over these days your trend went down about {kg} kg a week.' : 'Over these days your trend went up about {kg} kg a week.', { kg: fmtWk(Math.abs(per)) }));
+    }
+    const h = state.settings.profile.heightCm;
+    if (h == null) return { ...out, you: t('Your trend weight is {kg} kg.', { kg: fmtKg(now) }), notes, ask: t('Add your height in Profile to see where your weight sits for your height.') };
+    const m2 = (h / 100) ** 2;
+    const bmi = now / m2;
+    const cutsB = [18.5, 25, 30, 35];
+    const cuts = cutsB.map((b) => Math.round(b * m2 * 10) / 10);
+    const names = [t('Under the usual range'), t('Usual range'), t('Over the usual range'), t('Obesity, class 1'), t('Obesity, class 2 or more')];
+    const rungs = rungsFrom(cuts, names, ['var(--warn)', 'var(--good)', 'var(--warn)', 'var(--stop)', 'var(--stop)'], (v) => `${fmtKg(v)} kg`);
+    rungs.forEach((r, i) => { r.sub = i === 0 ? t('BMI under {n}', { n: '18.5' }) : i === 4 ? t('BMI {n} or more', { n: '35' }) : t('BMI {a} to {b}', { a: cutsB[i - 1], b: cutsB[i] }); });
+    const at = rungAt(cutsB, bmi);
+    const g = state.settings.goal.weight;
+    return { ...out,
+      you: t('At {kg} kg (your trend) and {h}, your BMI is about {b}: {rung}. Your goal of {g} kg is a BMI of about {gb}.', { kg: fmtKg(now), h: fmtHeight(h), b: bmi.toFixed(1), rung: names[at].toLowerCase(), g: fmtNum1(g), gb: (g / m2).toFixed(1) }),
+      rungs, at, notes, unit: t('for your height') };
+  },
+};
+function openInsight() {
+  insightKind = statKind;
+  renderInsight();
+  openSheet('insightSheet', { stack: true });
+  $('insightBody').scrollTop = 0;
+}
+function renderInsight() {
+  const k = insightKind;
+  if (!k) return;
+  const data = progressData(progDays);
+  const v = INSIGHTS[k](data);
+  const name = { eaten: t('Eaten'), burned: t('Burned'), net: t('Net'), weight: t('Weight') }[k];
+  $('insightTitle').textContent = t('{x} insights', { x: name });
+  const nodes = [
+    el('div', { class: 'dd-dates tnum' }, t('Last {n} days', { n: progDays })),
+    el('p', { class: 'ins-p' }, v.intro),
+    el('p', { class: 'ins-p ins-you' }, v.you),
+  ];
+  if (v.rungs) {
+    v.rungs.forEach((r) => { if (r.sub) r.range = [r.range, el('small', {}, r.sub)]; });
+    nodes.push(el('section', { class: 'card dd-card' }, el('h3', { class: 'dd-h' }, t('Where you sit'), el('small', {}, ` · ${v.unit}`)), ladderView(v.rungs, v.at)));
+  }
+  (v.notes || []).forEach((n) => nodes.push(el('p', { class: 'ins-p' }, n)));
+  if (v.ask) {
+    nodes.push(el('button', { type: 'button', class: 'menu-row ins-ask', onclick: () => {
+      renderSettings(); showPane('paneProfile', false); openSheet('settingsSheet', { stack: true });
+    } }, el('span', { class: 'tool-ico', style: '--tint:#E0A458' }, icon('person', 18)), el('span', { class: 'menu-name' }, v.ask), icon('chevRight', 16)));
+  }
+  nodes.push(el('p', { class: 'ins-p muted-note' }, t('A rough guide from your own numbers, not medical advice.')));
+  $('insightBody').replaceChildren(...nodes);
+}
+$('statInsights').addEventListener('click', openInsight);
+
 
 /* v9b: on Progress the flame turns into a calendar with today's date; tap it to go back to Today. */
 $('todayBtn').addEventListener('click', () => goPage('today'));

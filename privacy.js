@@ -5,7 +5,7 @@ const PRIVACY_UPDATED = 'December 2026';
 const PRIVACY_HTML = `
 <section>
   <h2><span class="n">1</span>Everything stays on your phone</h2>
-  <p>CalPal keeps your meals, burned calories, weight, water and settings in your browser’s storage on this device. Nothing is sent anywhere.</p>
+  <p>CalPal keeps your meals, burned calories, weight, water, age, height and settings in your browser’s storage on this device. Nothing is sent anywhere.</p>
   <ul>
     <li>No account and no sign-in.</li>
     <li>No server of ours: there is no database that holds your data.</li>
@@ -27,9 +27,9 @@ const PRIVACY_HTML = `
   <h2><span class="n">4</span>Your data</h2>
   <p>Because your data lives only on this phone, it can be lost:</p>
   <ul>
-    <li>Clearing Safari’s website data erases it.</li>
+    <li>Clearing your browser’s website data (Safari, Chrome or another) erases it.</li>
     <li>Deleting CalPal from the Home Screen erases it.</li>
-    <li>On iPhone, use CalPal from the Home Screen icon: Safari may clear data of websites you haven’t opened for a while.</li>
+    <li>Use CalPal from its Home Screen icon: on iPhone, Safari may clear data of websites you haven’t opened for a while, and Android browsers can clear it when the phone is short on space.</li>
   </ul>
   <p>Use <b>Back up</b> in the menu now and then to save a file, and <b>Restore</b> to bring it back on this or another phone.</p>
   <div data-slot="delete"></div>
