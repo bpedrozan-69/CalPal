@@ -225,9 +225,12 @@ h1 { font-family: var(--round); font-size: 21px; font-weight: 700; margin: 0; le
 /* A faint fade above the dock, so a long list slips softly under it. The dock itself stays solid
    (iOS 26 only skips its edge blur when the element at the screen edge is one solid colour). */
 .dock::before {
-  content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 34px; pointer-events: none;
+  content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 26px; pointer-events: none;
   background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--dock-solid) 88%, transparent));
+  transition: opacity 0.18s ease;
 }
+/* Nothing more below (end of the list, or a short day): no fade. */
+.dock.at-end::before { opacity: 0; }
 .dates-row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
 .cal-btn {
   position: relative; flex: none; width: var(--tap); height: 56px;
@@ -496,8 +499,9 @@ h2 { font-family: var(--round); font-size: 20px; margin: 0; font-weight: 700; }
 .chart .bar-good { fill: var(--good); }
 .chart .bar-warn { fill: var(--warn); }
 .chart .goal-band { fill: color-mix(in srgb, var(--good) 14%, transparent); }
-.chart .line-weight { fill: none; stroke: var(--text); stroke-width: 2; stroke-linejoin: round; }
-.chart .dot-weight { fill: var(--text); stroke: var(--surface); stroke-width: 2; }
+.chart .line-weight { fill: none; stroke: var(--muted); stroke-width: 1.2; stroke-linejoin: round; opacity: 0.6; }
+.chart .dot-weight { fill: var(--muted); stroke: var(--surface); stroke-width: 2; }
+.chart .line-trend { fill: none; stroke: var(--text); stroke-width: 2.6; stroke-linejoin: round; stroke-linecap: round; }
 .chart .cross { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
 .readout { margin: 6px 2px 0; font-size: 13px; color: var(--muted); min-height: 18px; }
 
@@ -607,3 +611,54 @@ h2 { font-family: var(--round); font-size: 20px; margin: 0; font-weight: 700; }
 .streak-best { flex: none; text-align: right; font-weight: 650; font-size: 15px; }
 .label .key-burned { height: 3px; border-radius: 2px; margin-bottom: 3px; }
 @media (prefers-reduced-motion: reduce) { .streak-art.lit svg { animation: none; } }
+
+/* ---------- v7 ---------- */
+.key-trend { height: 3px; border-radius: 2px; background: var(--text); }
+.key-daily { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+/* Daily target bar under the balance (tap to change the target) */
+.target-row {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 2px 14px 10px;
+  border: 0; background: none; color: inherit; text-align: left;
+}
+.target-row[hidden] { display: none; }
+.meter-fill.eaten { background: var(--eaten); }
+.meter-text.warn { color: var(--warn); }
+.setting-btn { border-top: 0; border-right: 0; border-bottom: 0; background: none; color: inherit; text-align: left; width: auto; }
+.setting-val { color: var(--muted); font-size: 15px; font-weight: 600; white-space: nowrap; }
+/* Six languages: two rows of three */
+.segmented.langs { grid-template-columns: repeat(3, 1fr); }
+/* Repeat yesterday's meal */
+.repeat-box { display: flex; flex-direction: column; gap: 10px; }
+.repeat-box[hidden] { display: none; }
+.chip.repeat-chip { max-width: 100%; min-height: 48px; gap: 8px; text-align: left; }
+.repeat-chip .ico { color: var(--muted); flex: none; }
+.repeat-main { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+.repeat-main b { font-weight: 650; }
+.repeat-main small { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 52vw; }
+/* Weekly check-in */
+.checkin { padding: 12px 14px 14px; margin-bottom: 10px; display: flex; flex-direction: column; gap: 10px; }
+.checkin[hidden] { display: none; }
+.checkin-head { display: flex; align-items: flex-start; justify-content: space-between; }
+.checkin-head h2 { font-size: 18px; }
+.checkin-head .nudge-x { margin: -8px -8px 0 0; }
+.checkin-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.cfig { min-width: 0; }
+.cfig .label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 10px; }
+.cfig-val { font-family: var(--round); font-size: 18px; font-weight: 700; white-space: nowrap; }
+.small-btn { min-height: 44px; font-size: 15px; display: flex; align-items: center; justify-content: center; gap: 8px; }
+/* Goal date + alcohol cards on Progress */
+.info-card { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; }
+.info-ico {
+  flex: none; width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center;
+  color: var(--tint); background: color-mix(in srgb, var(--tint) var(--tile-mix), transparent);
+}
+.info-text { flex: 1; min-width: 0; }
+.info-main { font-family: var(--round); font-size: 19px; font-weight: 700; margin-top: 2px; }
+.info-main.muted-main { color: var(--muted); font-size: 16px; }
+/* Search */
+.search-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; overflow-y: auto; min-height: 0; }
+.search-row {
+  display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 12px; min-height: 56px;
+  border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: inherit; text-align: left;
+}
+.search-row .row-text { flex: 1; min-width: 0; }

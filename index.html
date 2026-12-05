@@ -57,6 +57,17 @@
           <button id="nudgeDismiss" type="button" class="nudge-x" aria-label="Dismiss" data-icon="close" data-size="18"></button>
         </span>
       </div>
+      <section id="checkin" class="card checkin" hidden>
+        <div class="checkin-head">
+          <div>
+            <h2>Last week</h2>
+            <div id="checkinRange" class="sub"></div>
+          </div>
+          <button id="checkinDismiss" type="button" class="nudge-x" aria-label="Dismiss" data-icon="close" data-size="18"></button>
+        </div>
+        <div id="checkinStats" class="checkin-stats"></div>
+        <button id="checkinSend" type="button" class="primary small-btn"><span data-icon="share" data-size="18"></span> Send to Gemini</button>
+      </section>
       <section class="card balance" aria-label="Energy balance">
         <div class="metrics">
           <div class="metric">
@@ -76,6 +87,10 @@
           <div class="meter"><div id="meterFill" class="meter-fill"></div></div>
           <span id="meterText" class="meter-text tnum"></span>
         </div>
+        <button id="targetRow" class="target-row" type="button" hidden>
+          <div class="meter"><div id="targetFill" class="meter-fill eaten"></div></div>
+          <span id="targetText" class="meter-text tnum"></span>
+        </button>
         <button id="weightBtn" class="weight-row" type="button">
           <span class="label">Weight</span>
           <span id="weightVal" class="weight-val"></span>
@@ -91,6 +106,8 @@
       <section id="streakCard" class="streak card" aria-live="polite"></section>
       <div id="progRange" class="segmented three" role="radiogroup" aria-label="Range"></div>
       <div id="progStats" class="stats"></div>
+      <section id="goalCard" class="card info-card" aria-live="polite"></section>
+      <section id="alcoholCard" class="card info-card" aria-live="polite"></section>
       <section class="chart-card card">
         <div class="chart-head">
           <h2>Eaten vs burned</h2>
@@ -110,7 +127,7 @@
       <section class="chart-card card">
         <div class="chart-head">
           <h2>Weight</h2>
-          <div class="legend"><span class="key key-goal"></span>Goal 80–83 kg</div>
+          <div class="legend"><span class="key key-trend"></span>Trend<span class="key key-daily"></span>Weigh-ins<span class="key key-goal"></span>Goal 80–83 kg</div>
         </div>
         <div id="chartWeight" class="chart"></div>
         <p id="readWeight" class="readout tnum"></p>
@@ -151,6 +168,7 @@
           <input id="restoreInput" type="file" accept="application/json,.json" hidden>
         </label>
         <button id="openPresets" type="button" class="tool" style="--tint:#F07AB0"><span class="tool-ico" data-icon="bookmark"></span>Presets</button>
+        <button id="openSearch" type="button" class="tool wide" style="--tint:#7FB3E0"><span class="tool-ico" data-icon="search"></span>Search past entries</button>
         <button id="openTags" type="button" class="tool wide" style="--tint:#A48BF5"><span class="tool-ico" data-icon="tag"></span>Tags<span id="tagsPreview" class="tags-preview" aria-hidden="true"></span></button>
       </div>
 
@@ -168,8 +186,12 @@
       </div>
       <div class="setting">
         <span class="setting-name">Language</span>
-        <div id="langSeg" class="segmented three small" role="radiogroup" aria-label="Language"></div>
+        <div id="langSeg" class="segmented three small langs" role="radiogroup" aria-label="Language"></div>
       </div>
+      <button id="targetSetting" type="button" class="setting toggle setting-btn">
+        <span class="setting-name">Daily target<small>how much you plan to eat in a day</small></span>
+        <span id="targetSettingVal" class="setting-val tnum"></span>
+      </button>
       <label class="setting toggle">
         <span class="setting-name">Own time for each item<small>when logging several at once</small></span>
         <input id="multiTimeToggle" type="checkbox">
@@ -198,6 +220,10 @@
       <div id="itemList" class="item-list"></div>
       <button id="addItemBtn" type="button" class="add-item"><span data-icon="plus" data-size="18"></span>Add another item</button>
       <div id="suggestions" class="chips scroll-x"></div>
+      <div id="repeatBox" class="repeat-box" hidden>
+        <div class="step-label" id="repeatLabel">Repeat from yesterday</div>
+        <div id="repeatChips" class="chips wrap"></div>
+      </div>
       <div class="step-label">Tag</div>
       <div id="catChips" class="chips wrap" role="radiogroup" aria-label="Tag"></div>
       <label class="star"><input id="presetToggle" type="checkbox"> Save this item as a preset</label>
@@ -261,6 +287,21 @@
       </div>
       <p class="hint">Tick “Save this item as a preset” when you log. Suggestions also learn from what you log most.</p>
       <ul id="presetList" class="preset-list"></ul>
+    </div>
+  </div>
+
+  <!-- Search sheet -->
+  <div id="searchSheet" class="sheet" hidden>
+    <div class="sheet-backdrop" data-close></div>
+    <div class="sheet-panel">
+      <div class="grabber" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <h2>Search past entries</h2>
+        <button type="button" class="close-x" data-close aria-label="Close" data-icon="close" data-size="29"></button>
+      </div>
+      <input id="searchInput" class="field" type="search" placeholder="e.g. wine" enterkeyhint="search" autocomplete="off" aria-label="Search past entries">
+      <p id="searchInfo" class="hint"></p>
+      <ul id="searchList" class="search-list"></ul>
     </div>
   </div>
 
