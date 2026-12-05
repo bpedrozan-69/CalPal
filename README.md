@@ -41,7 +41,8 @@ Live: https://bpedrozan-69.github.io/CalPal/
 - **Goal weight and pace** (v9): goal weight (default 83 kg) and pace (0.25, 0.5, 0.75 or 1 kg a week). Progress' weight band runs from 3 kg under the goal up to it, and the export's "Goal weight" line follows it (80–83 kg at the default).
 - **Plan** (v9): all local, no AI. After 7, 30, 90, 180 and 365 days with something logged, Today shows a plan card once: your average eaten and burned, and a suggested "Eat up to … · burn …" toward your goal (deficit = pace × 7,700 / 7 kcal a day). "Use as targets" sets them; "Not now" hides it until the next milestone. Progress always shows the plan for the chosen range. A rough guide, not medical advice.
 - **Progress tiles** (v9b): tap Eaten, Burned, Net or Weight for its own page, for the chosen range (7, 30 or 90 days, changeable there too). Eaten: average, total, highest and lowest day, days within the eat target, by time of day, top items, chart. Burned: average, total, highest and lowest, days the burn target was hit, average by weekday, chart. Net: average, total (and roughly what it means in kg at 7,700 kcal a kg), longest deficit run, best and hardest day, days in green / amber / red, chart. Weight: now, change, distance to goal, lowest, highest, trend, weigh-ins, chart. The charts also stay lower on Progress.
-- **Header button** (v9b): the streak flame on Today; on Progress it becomes a small calendar with today's date, and tapping it goes back to Today.
+- **Header button** (v9b): the streak flame on Today; on Progress it becomes a small calendar with today's date, and tapping it goes back to Today. Since v9c both are the same pill (the calendar copies the flame's width) and the calendar's ring is red, like its top.
+- **Background** (v9c, `background.js`, Settings → Appearance → Background: Moving, Still or Off; saved as `settings.bg`): one canvas fixed behind the app with the icons of your starred tags (or the first built-in tags if none are starred), each tag always in the same fun colour (picked from its name; a darker set in the light theme). Three layers: far (small, softest, 7%), middle (11%), near (bigger, crisper, 15%), drifting up with a slow sway and spin. Cards stay solid, so the symbols only show around them. Saving a new item makes its tag's symbol rise from the Log button with a glow and join the drift. Battery: icons are pre-drawn once per colour and layer (softened by drawing small and scaling up), at most 20 frames a second, 1× pixels on phones, nothing drawn while the app is in the background. Still draws one frame; Reduce Motion on the phone turns Moving into Still; Off removes it.
 - **Net colours** (v9): green = a deficit of 200 kcal or more, amber = near maintenance (less than 200 under, or even), red = surplus (ate more than you burned). Same on the Net number and bar, the day dots and the Net chart.
 
 ## Design rules (keep these)
@@ -74,6 +75,7 @@ iOS 26 has a bug where a home-screen web app with a see-through status bar (`bla
 | `index.html` | The page |
 | `app.js` | All app logic (storage, logging, tags, progress charts, streak, export, backup) |
 | `tour.js` | First-run tour (no library); loaded after `app.js` |
+| `background.js` | Floating-symbols background (v9c, no library); loaded last |
 | `privacy.js` | The privacy & terms text (one copy), used by `about.html` and the first-launch sheet |
 | `about.html` | About & privacy page, with Delete all my data |
 | `i18n.js` | Spanish, French, Portuguese, Hindi and Mandarin text, the language list and `t()`; loaded before `app.js` |

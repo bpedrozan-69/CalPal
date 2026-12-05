@@ -39,7 +39,7 @@
           <div id="daySub" class="sub"></div>
         </div>
         <button id="streakBtn" class="streak-btn" type="button" aria-label="Streak"><span class="streak-ico" data-icon="flame" data-size="19"></span><span id="streakNum" class="tnum">0</span></button>
-        <button id="todayBtn" class="cal-btn" type="button" aria-label="Back to Today" hidden><span class="cal-ico" aria-hidden="true"><span class="cal-top"></span><span id="calNum" class="cal-num tnum">1</span></span></button>
+        <button id="todayBtn" class="streak-btn today-btn" type="button" aria-label="Back to Today" hidden><span class="cal-ico" aria-hidden="true"><span class="cal-top"></span><span id="calNum" class="cal-num tnum">1</span></span></button>
       </div>
 
       <div id="backupBanner" class="banner" hidden>
@@ -272,6 +272,9 @@
           <div class="set-label">Theme</div>
           <div id="themeSeg" class="segmented three small" role="radiogroup" aria-label="Appearance"></div>
           <p class="set-note">From 9 PM to 6 AM the dark theme dims its colours a little.</p>
+          <div class="set-label">Background</div>
+          <div id="bgSeg" class="segmented three small" role="radiogroup" aria-label="Background"></div>
+          <p class="set-note">The symbols of your starred tags float softly behind the app. Still keeps them in place; Off hides them.</p>
         </div>
 
         <div id="paneTargets" class="set-pane" data-title="Targets &amp; goal" hidden>
@@ -489,5 +492,6 @@
   <script src="./app.js"></script>
   <script src="./privacy.js"></script>
   <script src="./tour.js"></script>
+  <script src="./background.js"></script>
 </body>
 </html>

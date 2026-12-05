@@ -350,6 +350,7 @@ function migrate(raw) {
   }
   delete s.settings.target;
   const g = s.settings.goal && typeof s.settings.goal === 'object' ? s.settings.goal : {};
+  if (!['moving', 'still', 'off'].includes(s.settings.bg)) s.settings.bg = 'moving';
   s.settings.goal = { weight: Number.isFinite(g.weight) ? g.weight : 83, pace: [0.25, 0.5, 0.75, 1].includes(g.pace) ? g.pace : 0.5 };
   if (!s.meta || typeof s.meta !== 'object') s.meta = { createdAt: Date.now() }; // a hand-edited or partial file must not break the app
   if (!Array.isArray(s.tags) || !s.tags.length) s.tags = DEFAULT_TAGS.map((t) => ({ ...t }));
@@ -450,6 +451,8 @@ function render() {
 
   $('streakBtn').hidden = !onToday;
   $('todayBtn').hidden = onToday;
+  if (window.CalBg) CalBg.sync();
+  if (onToday) requestAnimationFrame(() => { const w = $('streakBtn').offsetWidth; if (w) document.documentElement.style.setProperty('--pill-w', w + 'px'); });
   $('calNum').textContent = String(Number(logicalToday().slice(8)));
   if (!onToday) {
     $('dayTitle').textContent = t('Progress');
@@ -1162,10 +1165,13 @@ $('logForm').addEventListener('submit', (e) => {
       state.presets.splice(pi, 1);
     }
   });
+  const added = !editing || form.items.length > 1;
+  const popTag = form.items[editing ? form.items.length - 1 : 0].cat;
   save();
   closeSheet(true);
   render();
   renderFeed(ids);
+  if (added && window.CalBg) CalBg.pop(popTag);
   const row = document.querySelector(`.row[data-id="${ids[0]}"]`);
   if (row) row.scrollIntoView({ block: 'nearest' });
   if (state.entries.length === ids.length) askPersist();
@@ -1926,6 +1932,10 @@ function applyTheme() {
   $('statusBarStyle').setAttribute('content', t === 'dark' ? 'black' : 'default');
   if (page === 'progress') renderProgress();
 }
+function renderBgSeg() {
+  radioGroup($('bgSeg'), [['moving', 'Moving'], ['still', 'Still'], ['off', 'Off']].map(([v, l]) => ({ value: v, label: t(l) })),
+    state.settings.bg, (v) => { state.settings.bg = v; save(); renderBgSeg(); if (window.CalBg) CalBg.apply(); });
+}
 function renderThemeSeg() {
   radioGroup($('themeSeg'), [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => ({ value: v, label: t(l) })),
     state.settings.theme || 'system', (v) => {
@@ -2462,6 +2472,7 @@ function renderSettings() {
   $('burnNudgeToggle').checked = state.settings.burnNudge !== false;
   renderLangSeg();
   renderThemeSeg();
+  renderBgSeg();
   const th = state.settings.theme || 'system';
   $('setAppearanceVal').textContent = t(th === 'system' ? 'System' : th === 'light' ? 'Light' : 'Dark');
   renderTargetsPane();

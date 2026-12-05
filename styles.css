@@ -924,17 +924,16 @@ html.night[data-theme="dark"] { --water: #3F92C0; }
 html.night[data-theme="dark"] { --stop: #D9534C; }
 
 /* ---------- v9b ---------- */
-/* Calendar (Progress): today's date, tap to go back to Today */
-.cal-btn {
-  height: var(--tap); width: var(--tap); flex: none; padding: 0; border-radius: 22px;
-  border: 1px solid var(--line); background: transparent; display: grid; place-items: center;
-}
+/* Calendar (Progress): today's date, tap to go back to Today. The same pill as the flame (v9c),
+   with a red ring to match the calendar's red top. */
+.streak-btn { min-width: 62px; }
+.today-btn { width: var(--pill-w, 62px); padding: 0; border-color: color-mix(in srgb, var(--stop) 50%, var(--line)); }
 .cal-ico {
-  width: 24px; height: 25px; border-radius: 6px; overflow: hidden; display: flex; flex-direction: column;
+  width: 21px; height: 22px; border-radius: 5px; overflow: hidden; display: flex; flex-direction: column;
   border: 1.5px solid var(--text); background: var(--surface);
 }
-.cal-top { height: 6px; flex: none; background: var(--stop); }
-.cal-num { flex: 1; display: grid; place-items: center; font-family: var(--round); font-weight: 700; font-size: 12px; line-height: 1; color: var(--text); padding-bottom: 1px; }
+.cal-top { height: 5px; flex: none; background: var(--stop); }
+.cal-num { flex: 1; display: grid; place-items: center; font-family: var(--round); font-weight: 700; font-size: 11px; line-height: 1; color: var(--text); padding-bottom: 1px; }
 
 /* Progress tiles open their own page */
 .stat-tap { position: relative; display: block; width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform .12s ease, background-color .12s ease; }
@@ -960,3 +959,12 @@ html.night[data-theme="dark"] { --stop: #D9534C; }
 .bl-track { height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--text) 8%, transparent); margin-top: 4px; overflow: hidden; }
 .bl-track i { display: block; height: 100%; border-radius: 3px; }
 .dd-empty { padding: 18px 14px; color: var(--muted); text-align: center; font-size: 14px; }
+
+/* ---------- v9c ---------- */
+/* Date strip: room for the selected-today ring, so it isn't cut off at the edges */
+.date-strip { padding: 5px 0; margin: -3px -5px -3px 0; scroll-padding-right: 5px; }
+.date-strip::after { content: ""; flex: none; width: 0; }
+.day.today.sel { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px color-mix(in srgb, var(--btn) 55%, transparent); }
+
+/* Floating-symbols background (background.js) */
+#bgCanvas { position: fixed; inset: 0; z-index: 0; pointer-events: none; }

@@ -1,11 +1,12 @@
 /* Bump VERSION whenever any app file changes, so phones pick up the update. */
-const VERSION = 'kcal-v9b';
+const VERSION = 'kcal-v9c';
 const FILES = [
   './',
   './index.html',
   './i18n.js',
   './app.js',
   './tour.js',
+  './background.js',
   './privacy.js',
   './about.html',
   './styles.css',
