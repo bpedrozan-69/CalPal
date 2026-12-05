@@ -1,4 +1,4 @@
-/* Cal Pal — dark-first, with an optional light theme (menu → Appearance).
+/* CalPal — dark-first, with an optional light theme (menu → Appearance).
    Colour carries meaning: green = deficit, amber = near maintenance / surplus, red = delete / close.
    Buttons and selections are the inverse of the background (off-white on dark, ink on light), never green. */
 :root, [data-theme="dark"] {

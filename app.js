@@ -1,6 +1,6 @@
 'use strict';
 
-/* Cal Pal: everything lives in one localStorage key. No network, no accounts. */
+/* CalPal: everything lives in one localStorage key. No network, no accounts. */
 
 const STORE_KEY = 'calpal';
 const SCHEMA = 5;
@@ -261,7 +261,7 @@ const MIGRATIONS = {
     presets: Array.isArray(s.presets) ? s.presets : DEFAULT_PRESETS.map((p) => ({ ...p })),
     meta: { createdAt: Date.now(), lastBackupAt: 0, lastExportAt: 0, ...(s.meta || {}) },
   }),
-  // v2 (Cal Pal v4): editable types + settings. Any category already used becomes a type.
+  // v2 (CalPal v4): editable types + settings. Any category already used becomes a type.
   2: (s) => {
     const types = TAGS_V4.map((t) => ({ ...t }));
     const known = new Set(types.map((t) => t.name));
@@ -273,13 +273,13 @@ const MIGRATIONS = {
     }
     return { ...s, schema: 2, types, settings: { theme: 'system', multiTime: false } };
   },
-  // v3 (Cal Pal v5): "types" are called "tags" now. Entries keep their `category` field
+  // v3 (CalPal v5): "types" are called "tags" now. Entries keep their `category` field
   // (it is also the Category column in exports, which the Gemini coach reads).
   3: (s) => {
     const { types, ...rest } = s;
     return { ...rest, schema: 3, tags: Array.isArray(types) && types.length ? types : TAGS_V4.map((t) => ({ ...t })) };
   },
-  // v4 (Cal Pal v5c): a fuller built-in tag set. Custom tags stay as they are. Entries and presets
+  // v4 (CalPal v5c): a fuller built-in tag set. Custom tags stay as they are. Entries and presets
   // on a split tag (Snack, Protein, Drink, Alcoholic Beverage) move when the name is obvious;
   // an old tag still in use afterwards is kept (unstarred) so those entries keep their tile.
   4: (s) => {
@@ -292,7 +292,7 @@ const MIGRATIONS = {
       .map((t) => (t.custom ? t : { ...t, pinned: false, custom: true }));
     return { ...s, schema: 4, entries, presets, tags: [...DEFAULT_TAGS.map((t) => ({ ...t })), ...keep] };
   },
-  // v5 (Cal Pal v6): a general "Drinks" tag. Leftover entries on the old "Drink" tag move to it.
+  // v5 (CalPal v6): a general "Drinks" tag. Leftover entries on the old "Drink" tag move to it.
   5: (s) => {
     const entries = s.entries.map((e) => (e.category === 'Drink' ? { ...e, category: 'Drinks' } : e));
     const presets = (s.presets || []).map((p) => (p.category === 'Drink' ? { ...p, category: 'Drinks' } : p));
@@ -307,7 +307,7 @@ const MIGRATIONS = {
 };
 
 function migrate(raw) {
-  if (!raw || typeof raw !== 'object') throw new Error('Not a Cal Pal data object');
+  if (!raw || typeof raw !== 'object') throw new Error('Not a CalPal data object');
   let s = raw;
   let v = Number.isInteger(s.schema) ? s.schema : 0;
   if (v > SCHEMA) throw new Error(`Data is from a newer app version (schema ${v})`);
@@ -1377,7 +1377,7 @@ function renderThemeSeg() {
     state.settings.theme || 'system', (v) => {
       const before = resolvedTheme();
       state.settings.theme = v; save(); applyTheme(); renderThemeSeg();
-      if (isStandalone() && before !== resolvedTheme()) toast(t('Reopen Cal Pal to update the status bar too.'));
+      if (isStandalone() && before !== resolvedTheme()) toast(t('Reopen CalPal to update the status bar too.'));
     });
 }
 // Language: the whole page is rebuilt in the new language, so a reload is the simplest and safest switch.

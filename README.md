@@ -1,4 +1,4 @@
-# Cal Pal
+# CalPal
 
 A minimalist, account-free calorie logger for the iPhone home screen. Log a meal or drink in a few taps, enter the day's burned calories from Google Health / Fitbit, and export clean `.txt` / `.csv` summaries to paste into Gemini for coaching. Everything is stored in the browser on your phone (localStorage). No accounts, no server.
 
@@ -53,7 +53,7 @@ iOS 26 has a bug where a home-screen web app with a see-through status bar (`bla
 | `styles.css` | Styles |
 | `manifest.json` | Home-screen app settings |
 | `sw.js` | Service worker: offline cache. **Bump `VERSION` (kcal-v1 → kcal-v2…) whenever any file changes.** |
-| `icons/` | App icons, made from the Cal Pal logo |
+| `icons/` | App icons, made from the CalPal logo |
 | `LICENSE` | MIT |
 
 ### Replacing the icons
@@ -94,4 +94,4 @@ git add -A && git commit -m "vN: short keywords" && git push
 
 One localStorage key, `calpal`, holding a JSON object with a `schema` number. When the shape changes, add a step to `MIGRATIONS` in `app.js`; old data and old backups are upgraded on load. Schema 2 (v4) added `types` (built-in and custom) and `settings` (theme, own time per item). Schema 3 (v5) renamed `types` to `tags`. Schema 4 (v5c) replaced the built-in tags with the fuller set; entries on the four split tags (Snack, Protein, Drink, Alcoholic Beverage) moved to the new tag when the item name made it obvious (rules in `SPLIT_TAGS`), and an old tag still in use was kept as a custom tag. Schema 5 (v6) added the Drinks tag (leftover "Drink" entries move to it) and the settings `burnNudge` and `lang`. Entries keep their `category` field (the Category column in exports, which the Gemini coach reads) and may have `qty` (count; `calories` is always the total).
 
-**Where the data lives:** in the home-screen app's own storage on the phone. Updates (patches) never touch it. Removing Cal Pal from the Home Screen deletes it, and Safari and the home-screen app don't share it. Back up before removing or re-adding the app; a fresh, empty app shows "Restore from a backup" on the Today page. The `exercise` field is reserved for a future exercise log and has no UI yet.
+**Where the data lives:** in the home-screen app's own storage on the phone. Updates (patches) never touch it. Removing CalPal from the Home Screen deletes it, and Safari and the home-screen app don't share it. Back up before removing or re-adding the app; a fresh, empty app shows "Restore from a backup" on the Today page. The `exercise` field is reserved for a future exercise log and has no UI yet.

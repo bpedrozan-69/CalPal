@@ -1,4 +1,4 @@
-/* Cal Pal — interface text in Spanish and French.
+/* CalPal — interface text in Spanish and French.
    Keys are the English text, so English needs no table: a missing key simply shows the English.
    {name} placeholders are filled in by t(). Exports (.txt / .csv) stay in English on purpose:
    the Gemini coach reads them. Stored data (tag names on entries) also stays in English. */
@@ -39,7 +39,7 @@ const STRINGS = {
     'Storage: unknown.': 'Almacenamiento: desconocido.', 'Running from home screen.': 'Abierta desde la pantalla de inicio.',
     'Tip: add to Home Screen so iOS keeps your data.': 'Consejo: agrégala a la pantalla de inicio para que iOS guarde tus datos.',
     'Last backup/export: {date}.': 'Última copia/exportación: {date}.', 'No backup yet.': 'Sin copias aún.',
-    '{n} entries.': '{n} registros.', 'Reopen Cal Pal to update the status bar too.': 'Vuelve a abrir Cal Pal para actualizar también la barra de estado.',
+    '{n} entries.': '{n} registros.', 'Reopen CalPal to update the status bar too.': 'Vuelve a abrir CalPal para actualizar también la barra de estado.',
     // log sheet
     'Log': 'Registrar', 'Log · {day}': 'Registrar · {day}', 'Edit entry': 'Editar registro', 'When': 'Cuándo',
     'When · item {n}': 'Cuándo · ítem {n}', 'Time of day': 'Hora del día', 'What': 'Qué', 'Tag': 'Etiqueta',
@@ -126,7 +126,7 @@ const STRINGS = {
     'Storage: unknown.': 'Stockage : inconnu.', 'Running from home screen.': 'Ouverte depuis l’écran d’accueil.',
     'Tip: add to Home Screen so iOS keeps your data.': 'Astuce : ajoute-la à l’écran d’accueil pour qu’iOS garde tes données.',
     'Last backup/export: {date}.': 'Dernière sauvegarde/export : {date}.', 'No backup yet.': 'Aucune sauvegarde.',
-    '{n} entries.': '{n} entrées.', 'Reopen Cal Pal to update the status bar too.': 'Rouvre Cal Pal pour mettre aussi à jour la barre d’état.',
+    '{n} entries.': '{n} entrées.', 'Reopen CalPal to update the status bar too.': 'Rouvre CalPal pour mettre aussi à jour la barre d’état.',
     'Log': 'Noter', 'Log · {day}': 'Noter · {day}', 'Edit entry': 'Modifier', 'When': 'Quand',
     'When · item {n}': 'Quand · élément {n}', 'Time of day': 'Moment', 'What': 'Quoi', 'Tag': 'Étiquette',
     'Add another item': 'Ajouter un élément', 'Save this item as a preset': 'Enregistrer comme favori',
