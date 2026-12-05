@@ -3,7 +3,7 @@
 /* Cal Pal: everything lives in one localStorage key. No network, no accounts. */
 
 const STORE_KEY = 'calpal';
-const SCHEMA = 3;
+const SCHEMA = 4;
 const DAY_START_HOUR = 4; // the day ends at 4 AM: 00:00-03:59 belongs to the previous date
 const BACKUP_DAYS = 7;
 const NEAR_MAINTENANCE = 200; // net above -200 kcal counts as "near maintenance" (amber)
@@ -18,7 +18,39 @@ const BUCKETS = [
   { name: 'Late Night', short: 'Late Night', hours: '12–4' },
 ];
 // Built-in tags. Starred (pinned) ones show first in the log sheet; the rest sit under "More".
+// Meal and Fast food are the catch-alls: anything that fits nowhere else goes there.
 const DEFAULT_TAGS = [
+  // food
+  { id: 't-meal', name: 'Meal', icon: 'utensils', color: '#F59E5B', pinned: true },
+  { id: 't-chicken', name: 'Chicken', icon: 'drumstick', color: '#E6A15A', pinned: true },
+  { id: 't-meat', name: 'Meat', icon: 'steak', color: '#C8574F', pinned: true },
+  { id: 't-fish', name: 'Fish & seafood', icon: 'fish', color: '#6BB8C9', pinned: false },
+  { id: 't-eggs', name: 'Eggs & dairy', icon: 'egg', color: '#E8C547', pinned: true },
+  { id: 't-grains', name: 'Bread & grains', icon: 'bread', color: '#C9A36B', pinned: false },
+  { id: 't-pasta', name: 'Pasta & noodles', icon: 'noodles', color: '#F0B865', pinned: false },
+  { id: 't-soup', name: 'Soup', icon: 'soup', color: '#D9895B', pinned: false },
+  { id: 't-fruit', name: 'Fruit & veg', icon: 'carrot', color: '#5FC9B8', pinned: true },
+  { id: 't-salty', name: 'Salty snacks', icon: 'chips', color: '#E3A44E', pinned: false },
+  { id: 't-sweet', name: 'Sweet snacks', icon: 'candy', color: '#F07AB0', pinned: true },
+  { id: 't-healthy', name: 'Healthy snacks', icon: 'apple', color: '#D4B84A', pinned: false },
+  { id: 't-dessert', name: 'Dessert', icon: 'cupcake', color: '#D98AE8', pinned: false },
+  { id: 't-fast', name: 'Fast food', icon: 'fries', color: '#F26B5B', pinned: true },
+  { id: 't-burgers', name: 'Burgers', icon: 'burger', color: '#C08457', pinned: false },
+  { id: 't-pizza', name: 'Pizza', icon: 'pizza', color: '#E8875B', pinned: false },
+  // drinks
+  { id: 't-coffee', name: 'Coffee & tea', icon: 'coffee', color: '#B89A7A', pinned: true },
+  { id: 't-water', name: 'Water', icon: 'droplet', color: '#4FB6F0', pinned: true },
+  { id: 't-soda', name: 'Soda', icon: 'can', color: '#6F8FE8', pinned: false },
+  { id: 't-juice', name: 'Juice & smoothies', icon: 'juice', color: '#F5B041', pinned: false },
+  { id: 't-milk', name: 'Milk', icon: 'milk', color: '#C9CFD6', pinned: false },
+  { id: 't-wine', name: 'Wine', icon: 'wine', color: '#C2577A', pinned: true },
+  { id: 't-beer', name: 'Beer', icon: 'beer', color: '#E6B54A', pinned: false },
+  { id: 't-cocktails', name: 'Cocktails & spirits', icon: 'cocktail', color: '#A48BF5', pinned: false },
+  { id: 't-shake', name: 'Shake & supplement', icon: 'shaker', color: '#8C9BF0', pinned: false },
+  { id: 't-sauce', name: 'Sauce & extras', icon: 'sauce', color: '#9AA3AD', pinned: false },
+];
+// The v4/v5 built-in set, frozen: old migrations must keep producing exactly what they did.
+const TAGS_V4 = [
   { id: 't-meal', name: 'Meal', icon: 'utensils', color: '#F59E5B', pinned: true },
   { id: 't-snack', name: 'Snack', icon: 'apple', color: '#E8C547', pinned: true },
   { id: 't-dessert', name: 'Dessert', icon: 'cupcake', color: '#F07AB0', pinned: true },
@@ -32,6 +64,39 @@ const DEFAULT_TAGS = [
   { id: 't-shake', name: 'Shake & supplement', icon: 'shaker', color: '#8C9BF0', pinned: false },
   { id: 't-sauce', name: 'Sauce & extras', icon: 'sauce', color: '#9AA3AD', pinned: false },
 ];
+// v5c split four old tags. Old entries move only when the name makes it obvious
+// (e.g. "Heineken" -> Beer); anything unclear keeps its old tag, so nothing is lost.
+const SPLIT_TAGS = {
+  'Alcoholic Beverage': [
+    ['Wine', /\b(wine|vino|champagne|prosecco|cava|sangria)(?![a-zà-ÿ])/],
+    ['Beer', /\b(beer|beers|cerveza|heineken|lager|ipa|pilsner|pilsener|stout|corona|club)(?![a-zà-ÿ])/],
+    ['Cocktails & spirits', /\b(cocktail|whisky|whiskey|vodka|rum|ron|gin|tequila|mezcal|margarita|mojito|aguardiente|shot|shots|spritz|negroni|pisco)(?![a-zà-ÿ])/],
+  ],
+  Protein: [
+    ['Chicken', /\b(chicken|pollo|turkey|pavo|tenders?|wings?|nuggets?)(?![a-zà-ÿ])/],
+    ['Fish & seafood', /\b(fish|pescado|tuna|atun|atún|salmon|salmón|shrimp|camarones?|ceviche|tilapia|seafood|sushi|corvina)(?![a-zà-ÿ])/],
+    ['Eggs & dairy', /\b(eggs?|huevos?|cheese|queso|yogurt|yoghurt)(?![a-zà-ÿ])/],
+    ['Meat', /\b(beef|steak|carne|pork|cerdo|ham|jam[oó]n|bacon|sausages?|salchichas?|chorizo|lamb|meat|ribs|lomo)(?![a-zà-ÿ])/],
+  ],
+  Drink: [
+    ['Coffee & tea', /\b(coffee|caf[eé]|tea|t[eé]|latte|espresso|cappuccino)(?![a-zà-ÿ])/],
+    ['Milk', /\b(milk|leche)(?![a-zà-ÿ])/],
+    ['Juice & smoothies', /\b(juice|jugo|smoothie|batido)(?![a-zà-ÿ])/],
+    ['Soda', /\b(coke|cola|soda|sprite|fanta|pepsi|7 ?up|energy|red ?bull|monster|gatorade|powerade|tonic)(?![a-zà-ÿ])/],
+  ],
+  Snack: [
+    ['Salty snacks', /\b(chips|crisps|popcorn|pretzels?|nachos|crackers|doritos|pringles|cheetos|chifles|tostitos|pl[aá]tanitos)(?![a-zà-ÿ])/],
+    ['Sweet snacks', /\b(chocolate|candy|candies|cookies?|galletas?|muffins?|gummy|gummies|brownies?|donuts?|chinchins?|alfajor|caramelo)(?![a-zà-ÿ])/],
+    ['Healthy snacks', /\b(nuts|almonds?|peanuts?|man[ií]|cashews?|yogurt|fruit|apple|banana|granola|protein bar|rice cakes?|seeds)(?![a-zà-ÿ])/],
+  ],
+};
+function splitTag(category, name) {
+  const rules = SPLIT_TAGS[category];
+  if (!rules) return category;
+  const n = String(name || '').toLowerCase();
+  const hit = rules.find(([, re]) => re.test(n));
+  return hit ? hit[0] : category;
+}
 const RANGES = [
   { label: 'Today', days: 1 },
   { label: '3d', days: 3 },
@@ -44,10 +109,10 @@ const RANGES = [
   { label: 'All time', days: 0, more: true },
 ];
 const DEFAULT_PRESETS = [
-  { name: 'Coke Sin Azúcar (300ml)', category: 'Drink', calories: 0 },
-  { name: 'Heineken Can (310ml)', category: 'Alcoholic Beverage', calories: 130 },
-  { name: 'White Wine (100ml)', category: 'Alcoholic Beverage', calories: 82 },
-  { name: "Papa John's Slice", category: 'Meal', calories: 380 },
+  { name: 'Coke Sin Azúcar (300ml)', category: 'Soda', calories: 0 },
+  { name: 'Heineken Can (310ml)', category: 'Beer', calories: 130 },
+  { name: 'White Wine (100ml)', category: 'Wine', calories: 82 },
+  { name: "Papa John's Slice", category: 'Pizza', calories: 380 },
 ];
 
 /* ---------- Dates (always local, never UTC) ---------- */
@@ -131,6 +196,7 @@ const ICON_PATHS = {
   moon: '<path d="M19.5 14.5A8 8 0 1 1 9.5 4.5a6.5 6.5 0 0 0 10 10z"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>',
   // UI
+  fries: '<path d="M5.5 10.5h13l-1.6 9.2a1 1 0 0 1-1 .8H8.1a1 1 0 0 1-1-.8z"/><path d="M8 10.5 7.2 4.5M10.5 10.5V3.5M13.5 10.5V3.5M16 10.5l.8-6"/><path d="M9 14.5a3 3 0 0 0 6 0"/>',
   close: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   chevDown: '<path d="M6 9l6 6 6-6"/>',
@@ -190,7 +256,7 @@ const MIGRATIONS = {
   }),
   // v2 (Cal Pal v4): editable types + settings. Any category already used becomes a type.
   2: (s) => {
-    const types = DEFAULT_TAGS.map((t) => ({ ...t }));
+    const types = TAGS_V4.map((t) => ({ ...t }));
     const known = new Set(types.map((t) => t.name));
     for (const e of s.entries) {
       if (e.category && !known.has(e.category)) {
@@ -204,7 +270,20 @@ const MIGRATIONS = {
   // (it is also the Category column in exports, which the Gemini coach reads).
   3: (s) => {
     const { types, ...rest } = s;
-    return { ...rest, schema: 3, tags: Array.isArray(types) && types.length ? types : DEFAULT_TAGS.map((t) => ({ ...t })) };
+    return { ...rest, schema: 3, tags: Array.isArray(types) && types.length ? types : TAGS_V4.map((t) => ({ ...t })) };
+  },
+  // v4 (Cal Pal v5c): a fuller built-in tag set. Custom tags stay as they are. Entries and presets
+  // on a split tag (Snack, Protein, Drink, Alcoholic Beverage) move when the name is obvious;
+  // an old tag still in use afterwards is kept (unstarred) so those entries keep their tile.
+  4: (s) => {
+    const builtIn = new Set(DEFAULT_TAGS.map((t) => t.name));
+    const entries = s.entries.map((e) => ({ ...e, category: splitTag(e.category, e.name) }));
+    const presets = (s.presets || []).map((p) => ({ ...p, category: splitTag(p.category, p.name) }));
+    const used = new Set([...entries, ...presets].map((e) => e.category));
+    const oldTags = s.tags || [];
+    const keep = oldTags.filter((t) => !builtIn.has(t.name) && (t.custom || used.has(t.name)))
+      .map((t) => (t.custom ? t : { ...t, pinned: false, custom: true }));
+    return { ...s, schema: 4, entries, presets, tags: [...DEFAULT_TAGS.map((t) => ({ ...t })), ...keep] };
   },
 };
 
@@ -482,11 +561,29 @@ function selectDate(iso) {
 }
 
 function goPage(p) {
+  const changed = p !== page;
   page = p;
   closeSheet();
   render();
-  $(p === 'today' ? 'todayPage' : 'progressPage').scrollTop = 0;
+  const el = $(p === 'today' ? 'todayPage' : 'progressPage');
+  el.scrollTop = 0;
+  onPageScroll();
+  // A short slide-and-fade: Progress comes in from the right, Today from the left.
+  if (changed && !reduceMotion()) {
+    el.classList.remove('enter-left', 'enter-right');
+    void el.offsetWidth; // restart the animation
+    el.classList.add(p === 'progress' ? 'enter-right' : 'enter-left');
+    if (p === 'today') { $('dock').classList.remove('enter-up'); void $('dock').offsetWidth; $('dock').classList.add('enter-up'); }
+  }
 }
+
+// The header gets a soft fade under it once the page has scrolled a little (like the dock's).
+function onPageScroll() {
+  const el = $(page === 'today' ? 'todayPage' : 'progressPage');
+  document.querySelector('.top').classList.toggle('scrolled', el.scrollTop > 4);
+}
+$('todayPage').addEventListener('scroll', onPageScroll, { passive: true });
+$('progressPage').addEventListener('scroll', onPageScroll, { passive: true });
 
 /* ---------- Backup reminder + persistent storage ---------- */
 
@@ -1058,7 +1155,7 @@ function renderProgress() {
     el('div', { class: 'label' }, label), el('div', { class: 'stat-val ' + cls }, value), el('div', { class: 'stat-sub' }, sub));
   $('progStats').replaceChildren(
     tile('Avg eaten', eatenDays.length ? fmtInt(avg(eatenDays.map((d) => d.eaten))) : '–', '', `${eatenDays.length} of ${progDays} days logged`),
-    tile('Avg net', aNet != null ? fmtSigned(aNet) : '–', aNet != null ? netClass(aNet) : 'muted', `${netDays.length} days with burn`),
+    tile('Avg net', aNet != null ? fmtSigned(aNet) : '–', aNet != null ? netClass(aNet) : 'muted', `${netDays.length} ${netDays.length === 1 ? 'day' : 'days'} with burn`),
     tile('Weight', w.length ? `${fmtKg(w[w.length - 1].weight)}` : '–', '', wChange != null ? `${wChange > 0 ? '+' : wChange < 0 ? '−' : ''}${fmtKg(Math.abs(wChange))} kg in range` : 'kg'),
   );
 
