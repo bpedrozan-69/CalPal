@@ -38,7 +38,7 @@
           <h1 id="dayTitle">Today</h1>
           <div id="daySub" class="sub"></div>
         </div>
-        <button id="shareBtn" class="icon-btn" type="button" aria-label="Share with Gemini" data-icon="share"></button>
+        <button id="streakBtn" class="streak-btn" type="button" aria-label="Streak"><span class="streak-ico" data-icon="flame" data-size="19"></span><span id="streakNum" class="tnum">0</span></button>
       </div>
 
       <div id="backupBanner" class="banner" hidden>
@@ -68,6 +68,7 @@
         <div id="checkinStats" class="checkin-stats"></div>
         <button id="checkinSend" type="button" class="primary small-btn"><span data-icon="share" data-size="18"></span> Send to Gemini</button>
       </section>
+      <section id="planToday" class="card plan-card" aria-live="polite" hidden></section>
       <section class="card balance" aria-label="Energy balance">
         <div class="metrics">
           <div class="metric">
@@ -77,10 +78,12 @@
           <button id="burnedBtn" class="metric metric-btn" type="button" aria-label="Set calories burned">
             <div class="label"><i class="key key-burned"></i>Burned</div>
             <div class="num-line"><span id="burned" class="num add">Add</span><span class="chev" data-icon="chevRight" data-size="14"></span></div>
+            <div id="burnGoal" class="metric-sub tnum" hidden></div>
           </button>
           <div class="metric">
             <div class="label">Net</div>
             <div id="net" class="num muted">&ndash;</div>
+            <div id="netHint" class="metric-sub" hidden>add burned</div>
           </div>
         </div>
         <div id="meterRow" class="meter-row" hidden>
@@ -111,10 +114,14 @@
     <main id="progressPage" class="page progress" hidden>
       <section id="streakCard" class="streak card" aria-live="polite"></section>
       <div id="progRange" class="segmented three" role="radiogroup" aria-label="Range"></div>
+      <div class="sec-label">Summary</div>
       <div id="progStats" class="stats"></div>
+      <div class="sec-label">Goals</div>
+      <section id="planCard" class="card plan-card" aria-live="polite" hidden></section>
       <section id="targetCard" class="card target-card" aria-live="polite" hidden></section>
       <section id="goalCard" class="card info-card" aria-live="polite"></section>
       <section id="alcoholCard" class="card info-card" aria-live="polite"></section>
+      <div class="sec-label">Charts</div>
       <section class="chart-card card">
         <div class="chart-head">
           <h2>Eaten vs burned</h2>
@@ -126,7 +133,7 @@
       <section class="chart-card card">
         <div class="chart-head">
           <h2>Net</h2>
-          <div class="legend"><span class="key key-good"></span>Deficit<span class="key key-warn"></span>Near maint. / surplus</div>
+          <div class="legend"><span class="key key-good"></span>Deficit<span class="key key-warn"></span>Near maint.<span class="key key-over"></span>Surplus</div>
         </div>
         <div id="chartNet" class="chart"></div>
         <p id="readNet" class="readout tnum"></p>
@@ -176,16 +183,24 @@
         <button type="button" class="page-link" data-page="progress" style="--tint:#4FB6F0"><span data-icon="chart"></span>Progress</button>
       </div>
 
+      <div class="sec-label">Tools</div>
       <div class="tools">
-        <button id="openExport" type="button" class="tool" style="--tint:#4FB6F0"><span class="tool-ico" data-icon="share"></span>Share</button>
-        <button id="backupBtn" type="button" class="tool" style="--tint:#5FC9B8"><span class="tool-ico" data-icon="backup"></span>Back up</button>
-        <label class="tool" style="--tint:#E8C547"><span class="tool-ico" data-icon="restore"></span>Restore
-          <input id="restoreInput" type="file" accept="application/json,.json" hidden>
-        </label>
-        <button id="openPresets" type="button" class="tool" style="--tint:#F07AB0"><span class="tool-ico" data-icon="bookmark"></span>Presets</button>
-        <button id="openSearch" type="button" class="tool" style="--tint:#7FB3E0"><span class="tool-ico" data-icon="search"></span>Search</button>
-        <button id="openPast" type="button" class="tool" style="--tint:#C9772B"><span class="tool-ico" data-icon="today"></span>Past days</button>
-        <button id="openTags" type="button" class="tool wide" style="--tint:#A48BF5"><span class="tool-ico" data-icon="tag"></span>Tags<span id="tagsPreview" class="tags-preview" aria-hidden="true"></span></button>
+        <button id="openExport" type="button" class="tool" style="--tint:#4FB6F0"><span class="tool-ico" data-icon="share" data-size="18"></span>Share</button>
+        <button id="openSearch" type="button" class="tool" style="--tint:#7FB3E0"><span class="tool-ico" data-icon="search" data-size="18"></span>Search</button>
+        <button id="openPast" type="button" class="tool" style="--tint:#C9772B"><span class="tool-ico" data-icon="today" data-size="18"></span>Past days</button>
+        <button id="openPresets" type="button" class="tool" style="--tint:#F07AB0"><span class="tool-ico" data-icon="bookmark" data-size="18"></span>Presets</button>
+        <button id="openTags" type="button" class="tool wide" style="--tint:#A48BF5"><span class="tool-ico" data-icon="tag" data-size="18"></span>Tags<span id="tagsPreview" class="tags-preview" aria-hidden="true"></span></button>
+      </div>
+
+      <div class="sec-label">Your data</div>
+      <div class="data-card">
+        <p id="backupLine" class="backup-line"></p>
+        <div class="data-actions">
+          <button id="backupBtn" type="button" class="data-btn" style="--tint:#5FC9B8"><span class="tool-ico" data-icon="backup" data-size="18"></span>Back up</button>
+          <label class="data-btn" style="--tint:#E8C547"><span class="tool-ico" data-icon="restore" data-size="18"></span>Restore
+            <input id="restoreInput" type="file" accept="application/json,.json" hidden>
+          </label>
+        </div>
       </div>
 
       <div id="restoreConfirm" class="confirm" hidden>
@@ -196,33 +211,81 @@
         </div>
       </div>
 
-      <div class="setting">
-        <span class="setting-name">Appearance</span>
-        <div id="themeSeg" class="segmented three small" role="radiogroup" aria-label="Appearance"></div>
+      <div class="menu-rows">
+        <button id="targetSetting" type="button" class="menu-row" style="--tint:#3D8FD6"><span class="tool-ico" data-icon="target" data-size="18"></span><span class="menu-name">Daily target</span><span id="targetSettingVal" class="menu-val tnum"></span><span class="chev" data-icon="chevRight" data-size="16"></span></button>
+        <button id="openSettings" type="button" class="menu-row" style="--tint:#9B958C"><span class="tool-ico" data-icon="gear" data-size="18"></span><span class="menu-name">Settings</span><span class="chev" data-icon="chevRight" data-size="16"></span></button>
       </div>
-      <div class="setting">
-        <span class="setting-name">Language</span>
-        <div id="langSeg" class="segmented three small langs" role="radiogroup" aria-label="Language"></div>
-      </div>
-      <button id="targetSetting" type="button" class="setting toggle setting-btn">
-        <span class="setting-name">Daily target<small>how much you plan to eat in a day</small></span>
-        <span id="targetSettingVal" class="setting-val tnum"></span>
-      </button>
-      <label class="setting toggle">
-        <span class="setting-name">Own time for each item<small>when logging several at once</small></span>
-        <input id="multiTimeToggle" type="checkbox">
-      </label>
-      <label class="setting toggle">
-        <span class="setting-name">Morning burn reminder<small>update yesterday’s burned once the day is over</small></span>
-        <input id="burnNudgeToggle" type="checkbox">
-      </label>
-
-      <div class="drawer-links">
-        <button id="tourBtn" type="button" class="link-chip"><span data-icon="compass" data-size="16"></span>Take the tour</button>
-        <a href="./about.html" class="link-chip"><span data-icon="shield" data-size="16"></span>Privacy &amp; terms</a>
-      </div>
-      <p id="storageInfo" class="hint small"></p>
+      <p id="drawerFoot" class="drawer-foot"></p>
     </nav>
+  </div>
+
+  <!-- Settings: a list of categories; each opens its own page (back arrow returns) -->
+  <div id="settingsSheet" class="sheet settings-sheet" hidden>
+    <div class="sheet-backdrop" data-close></div>
+    <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="setTitle">
+      <div class="grabber" aria-hidden="true"></div>
+      <div class="sheet-head set-head">
+        <button id="setBack" type="button" class="set-back" aria-label="Back" hidden><span data-icon="chevLeft" data-size="22"></span></button>
+        <h2 id="setTitle">Settings</h2>
+        <button type="button" class="close-x" data-close aria-label="Close" data-icon="close" data-size="29"></button>
+      </div>
+      <div class="set-body">
+        <div id="setHome" class="set-pane">
+          <div class="set-group">
+            <button type="button" class="set-row" data-pane="paneGeneral" style="--tint:#9B958C"><span class="tool-ico" data-icon="gear" data-size="18"></span><span class="set-name">General<small>Language, own time per item</small></span><span class="chev" data-icon="chevRight" data-size="16"></span></button>
+            <button type="button" class="set-row" data-pane="paneAppearance" style="--tint:#A48BF5"><span class="tool-ico" data-icon="moon" data-size="18"></span><span class="set-name">Appearance<small id="setAppearanceVal"></small></span><span class="chev" data-icon="chevRight" data-size="16"></span></button>
+            <button type="button" class="set-row" data-pane="paneTargets" style="--tint:#3D8FD6"><span class="tool-ico" data-icon="target" data-size="18"></span><span class="set-name">Targets &amp; goal<small>Eaten, burned, water, goal weight</small></span><span class="chev" data-icon="chevRight" data-size="16"></span></button>
+            <button type="button" class="set-row" data-pane="paneReminders" style="--tint:#C9772B"><span class="tool-ico" data-icon="flame" data-size="18"></span><span class="set-name">Reminders<small>Morning burn reminder</small></span><span class="chev" data-icon="chevRight" data-size="16"></span></button>
+          </div>
+          <div class="set-group">
+            <button type="button" class="set-row" data-pane="paneHelp" style="--tint:#5FC9B8"><span class="tool-ico" data-icon="compass" data-size="18"></span><span class="set-name">Help &amp; privacy<small>Tour, privacy &amp; terms</small></span><span class="chev" data-icon="chevRight" data-size="16"></span></button>
+            <button type="button" class="set-row" data-pane="paneAbout" style="--tint:#7FB3E0"><span class="tool-ico" data-icon="info" data-size="18"></span><span class="set-name">About this phone’s data<small>Storage, version</small></span><span class="chev" data-icon="chevRight" data-size="16"></span></button>
+          </div>
+        </div>
+
+        <div id="paneGeneral" class="set-pane" data-title="General" hidden>
+          <div class="set-label">Language</div>
+          <div id="langSeg" class="segmented three small langs" role="radiogroup" aria-label="Language"></div>
+          <p class="set-note">Exports always stay in English, for your coach.</p>
+          <div class="set-group">
+            <label class="setting toggle">
+              <span class="setting-name">Own time for each item<small>when logging several at once</small></span>
+              <input id="multiTimeToggle" type="checkbox">
+            </label>
+          </div>
+        </div>
+
+        <div id="paneAppearance" class="set-pane" data-title="Appearance" hidden>
+          <div class="set-label">Theme</div>
+          <div id="themeSeg" class="segmented three small" role="radiogroup" aria-label="Appearance"></div>
+          <p class="set-note">From 9 PM to 6 AM the dark theme dims its colours a little.</p>
+        </div>
+
+        <div id="paneTargets" class="set-pane" data-title="Targets &amp; goal" hidden>
+          <div id="targetsBox" class="targets-box"></div>
+        </div>
+
+        <div id="paneReminders" class="set-pane" data-title="Reminders" hidden>
+          <div class="set-group">
+            <label class="setting toggle">
+              <span class="setting-name">Morning burn reminder<small>update yesterday’s burned once the day is over</small></span>
+              <input id="burnNudgeToggle" type="checkbox">
+            </label>
+          </div>
+        </div>
+
+        <div id="paneHelp" class="set-pane" data-title="Help &amp; privacy" hidden>
+          <div class="set-group">
+            <button id="tourBtn" type="button" class="set-row" style="--tint:#5FC9B8"><span class="tool-ico" data-icon="compass" data-size="18"></span><span class="set-name">Take the tour</span><span class="chev" data-icon="chevRight" data-size="16"></span></button>
+            <a href="./about.html" class="set-row" style="--tint:#7FB3E0"><span class="tool-ico" data-icon="shield" data-size="18"></span><span class="set-name">Privacy &amp; terms</span><span class="chev" data-icon="chevRight" data-size="16"></span></a>
+          </div>
+        </div>
+
+        <div id="paneAbout" class="set-pane" data-title="About this phone’s data" hidden>
+          <p id="storageInfo" class="set-note"></p>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- Log / edit sheet -->

@@ -223,6 +223,11 @@ const ICON_PATHS = {
   search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/>',
   compass: '<circle cx="12" cy="12" r="8.5"/><path d="m15.2 8.8-2 4.4-4.4 2 2-4.4z"/>',
   shield: '<path d="M12 3.5 19 6v5.5c0 4.3-3 7.6-7 9-4-1.4-7-4.7-7-9V6z"/><path d="m9 12 2 2 4-4"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/><circle cx="12" cy="12" r="6.6"/>',
+  target: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.8"/><circle cx="12" cy="12" r="1.2"/>',
+  info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.6h.01"/>',
+  trash: '<path d="M4.5 6.5h15"/><path d="M9.5 6.5V4.5h5v2"/><path d="M6.5 6.5l.9 12.6a1.5 1.5 0 0 0 1.5 1.4h6.2a1.5 1.5 0 0 0 1.5-1.4l.9-12.6"/><path d="M10 10.5v6M14 10.5v6"/>',
+  chevLeft: '<path d="M15 6l-6 6 6 6"/>',
   repeat: '<path d="M4.5 11V9.5a3 3 0 0 1 3-3h11M15.5 3.5l3 3-3 3"/><path d="M19.5 13v1.5a3 3 0 0 1-3 3h-11M8.5 20.5l-3-3 3-3"/>',
 };
 // Icons a custom tag can use (everything above the UI block).
@@ -331,8 +336,21 @@ function migrate(raw) {
   while (v < SCHEMA) { v += 1; s = MIGRATIONS[v](s); }
   s.entries = s.entries.filter((e) => e && /^\d{4}-\d{2}-\d{2}$/.test(e.date) && Number.isFinite(+e.calories))
     .map((e) => ({ ...e, id: e.id || uid(), calories: Math.round(+e.calories), name: String(e.name || '') }));
-  s.settings = { theme: 'system', multiTime: false, burnNudge: true, lang: 'en', target: null, ...(s.settings || {}) };
+  s.settings = { theme: 'system', multiTime: false, burnNudge: true, lang: 'en', ...(s.settings || {}) };
   if (!s.water || typeof s.water !== 'object') s.water = {};
+  // v9: targets for eaten, burned and water (off / manual / dynamic) and a goal weight with a pace.
+  if (!s.settings.targets || typeof s.settings.targets !== 'object') {
+    const old = Number.isFinite(s.settings.target) && s.settings.target > 0 ? s.settings.target : null;
+    s.settings.targets = { eaten: { mode: old ? 'manual' : 'off', manual: old } };
+  }
+  for (const k of ['eaten', 'burned', 'water']) {
+    const x = s.settings.targets[k];
+    s.settings.targets[k] = { mode: 'off', manual: null, dyn: null, dynAt: 0, dynDays: 0, ...(x && typeof x === 'object' ? x : {}) };
+    if (!['off', 'manual', 'dynamic'].includes(s.settings.targets[k].mode)) s.settings.targets[k].mode = 'off';
+  }
+  delete s.settings.target;
+  const g = s.settings.goal && typeof s.settings.goal === 'object' ? s.settings.goal : {};
+  s.settings.goal = { weight: Number.isFinite(g.weight) ? g.weight : 83, pace: [0.25, 0.5, 0.75, 1].includes(g.pace) ? g.pace : 0.5 };
   if (!s.meta || typeof s.meta !== 'object') s.meta = { createdAt: Date.now() }; // a hand-edited or partial file must not break the app
   if (!Array.isArray(s.tags) || !s.tags.length) s.tags = DEFAULT_TAGS.map((t) => ({ ...t }));
   return s;
@@ -341,12 +359,12 @@ function migrate(raw) {
 function load() {
   try {
     const txt = localStorage.getItem(STORE_KEY);
-    return txt ? migrate(JSON.parse(txt)) : freshState();
+    return txt ? migrate(JSON.parse(txt)) : migrate(freshState());
   } catch (err) {
     console.error(err);
     // Keep the unreadable copy so nothing is silently lost.
     try { localStorage.setItem(`${STORE_KEY}-broken-${Date.now()}`, localStorage.getItem(STORE_KEY)); } catch (_) {}
-    return freshState();
+    return migrate(freshState());
   }
 }
 
@@ -387,11 +405,12 @@ const entriesFor = (iso) => state.entries.filter((e) => e.date === iso);
 const eatenOn = (iso) => entriesFor(iso).reduce((a, e) => a + e.calories, 0);
 const hasData = (iso) => state.entries.some((e) => e.date === iso) || iso in state.dailyBurned || iso in state.weights || (state.water[iso] || 0) > 0;
 
-// Green only means a real deficit; amber means near maintenance or a surplus.
-// Green only means a real deficit; amber means near maintenance or a surplus.
-function netClass(net) { return net <= -NEAR_MAINTENANCE ? 'good' : 'warn'; }
-const GOAL_LOW = 80;
-const GOAL_HIGH = 83;
+// Three states: green = a real deficit, amber = near maintenance (a small deficit or even),
+// red = a surplus (ate more than you burned).
+function netClass(net) { return net <= -NEAR_MAINTENANCE ? 'good' : net > 0 ? 'over' : 'warn'; }
+// Goal range: the goal weight (a setting, 83 kg by default) and 3 kg under it.
+function goalHigh() { return state.settings.goal.weight; }
+function goalLow() { return Math.round((goalHigh() - 3) * 10) / 10; }
 
 // "Glass of wine" eaten 3 times reads "Glass of wine × 3" in exports; calories are always the total.
 const qtyOf = (e) => (Number.isInteger(e.qty) && e.qty > 1 ? e.qty : 1);
@@ -433,6 +452,7 @@ function render() {
     $('dayTitle').textContent = t('Progress');
     renderProgress();
     renderBanner();
+    renderStreakBtn();
     return;
   }
 
@@ -463,6 +483,13 @@ function render() {
     nEl.className = 'num muted';
     meter.hidden = true;
   }
+  $('netHint').hidden = burned != null;
+  const bGoal = targetOf('burned');
+  $('burnGoal').hidden = !bGoal;
+  if (bGoal) {
+    $('burnGoal').textContent = t('target {n}', { n: fmtInt(bGoal) });
+    $('burnGoal').className = 'metric-sub tnum' + (burned != null && burned >= bGoal ? ' good' : '');
+  }
 
   renderTarget(eaten);
   renderWeight();
@@ -471,14 +498,18 @@ function render() {
   renderStrip();
   renderBanner();
   renderCheckin();
+  renderPlanToday();
+  renderStreakBtn();
   requestAnimationFrame(onPageScroll);
 }
 
 // Water: just glasses. Tap +1; it never touches calories.
 function renderWater() {
   const n = state.water[selected] || 0;
-  $('waterVal').textContent = t(n === 1 ? '1 glass' : '{n} glasses', { n });
+  const goal = targetOf('water');
+  $('waterVal').textContent = goal ? t('{n} of {g} glasses', { n, g: goal }) : t(n === 1 ? '1 glass' : '{n} glasses', { n });
   $('waterVal').classList.toggle('muted', !n);
+  $('waterVal').classList.toggle('good', !!goal && n >= goal);
   $('waterMinus').disabled = !n;
 }
 function addWater(d) {
@@ -491,7 +522,7 @@ $('waterMinus').addEventListener('click', () => addWater(-1));
 
 // Daily target: a second bar under the balance, filled by what you've eaten, with what's left.
 function renderTarget(eaten) {
-  const goal = state.settings.target;
+  const goal = targetOf('eaten');
   const row = $('targetRow');
   row.hidden = !goal;
   if (!goal) return;
@@ -550,26 +581,41 @@ function renderFeed(flashIds = []) {
     feed.append(el('section', { class: 'group' },
       el('h3', {}, el('span', { class: 'tod', style: `--tint:${TOD_COLORS[BUCKETS.indexOf(b)]}` }, t(b.name)), el('span', { class: 'tnum' }, `${fmtInt(sum)} kcal`)),
       el('div', { class: 'group-list' }, items.map((e) => {
-        const row = el('button', { class: 'row', type: 'button', 'data-id': e.id, 'aria-label': `${nameWithQty(e)}, ${e.calories} kcal. ${t('Swipe left to delete.')}` },
+        const row = el('button', { class: 'row', type: 'button', 'data-id': e.id, 'aria-label': `${nameWithQty(e)}, ${e.calories} kcal. ${t('Swipe left to delete, right to save as a preset.')}` },
           tagTile(e.category),
           el('span', { class: 'row-text' },
             el('span', { class: 'row-name' }, e.name, qtyOf(e) > 1 ? el('span', { class: 'qty-badge tnum' }, `× ${qtyOf(e)}`) : null),
             el('span', { class: 'row-cat' }, tagLabel(e.category))),
           el('span', { class: 'row-kcal' }, fmtInt(e.calories)));
-        attachSwipe(row, () => openLog(e), () => deleteEntry(e.id));
-        return el('div', { class: 'row-wrap' + (flashIds.includes(e.id) ? ' flash' : '') }, row);
+        const wrap = el('div', { class: 'row-wrap' + (flashIds.includes(e.id) ? ' flash' : '') },
+          el('button', { type: 'button', class: 'swipe-act pre', tabindex: '-1', 'aria-label': t('Save as preset') }, icon('bookmark', 20), el('span', {}, t('Preset'))),
+          el('button', { type: 'button', class: 'swipe-act del', tabindex: '-1', 'aria-label': t('Delete') }, icon('trash', 20), el('span', {}, t('Delete'))),
+          row);
+        attachSwipe(wrap, row, { onTap: () => openLog(e), onDelete: () => deleteEntry(e.id), onPreset: () => presetFromEntry(e) });
+        return wrap;
       })),
     ));
   }
 }
 
-// Swipe a row left past a threshold to delete it (Undo toast follows); a plain tap opens the editor.
-function attachSwipe(row, onTap, onDelete) {
-  let startX = 0; let startY = 0; let dx = 0; let tracking = false; let swiping = false; let pid = null;
-  const reset = () => { row.classList.add('snap'); row.style.transform = ''; };
+// WhatsApp-style swipes. Left: a red Delete button locks open, and only a tap on it deletes.
+// Right: a "Preset" button locks open; a tap saves the item as a preset. One row open at a time;
+// a tap anywhere else (or on the row itself) closes it.
+const ACT_W = 88;
+let openRow = null;
+function attachSwipe(wrap, row, { onTap, onDelete, onPreset }) {
+  let startX = 0; let startY = 0; let dx = 0; let base = 0; let tracking = false; let swiping = false; let pid = null;
+  const set = (x, snap) => {
+    row.classList.toggle('snap', !!snap);
+    row.style.transform = x ? `translateX(${x}px)` : '';
+    wrap.dataset.side = x < 0 ? 'del' : x > 0 ? 'pre' : '';
+  };
+  const api = { wrap, close: (snap = true) => { base = 0; set(0, snap); if (openRow === api) openRow = null; } };
+  const lock = (x) => { base = x; set(x, true); if (openRow && openRow !== api) openRow.close(); openRow = api; };
   row.addEventListener('pointerdown', (ev) => {
     if (ev.pointerType === 'mouse' && ev.button !== 0) return;
-    startX = ev.clientX; startY = ev.clientY; dx = 0; tracking = true; swiping = false; pid = ev.pointerId;
+    if (openRow && openRow !== api) openRow.close();
+    startX = ev.clientX; startY = ev.clientY; dx = base; tracking = true; swiping = false; pid = ev.pointerId;
     row.classList.remove('snap');
   });
   row.addEventListener('pointermove', (ev) => {
@@ -577,24 +623,52 @@ function attachSwipe(row, onTap, onDelete) {
     const mx = ev.clientX - startX; const my = ev.clientY - startY;
     if (!swiping) {
       if (Math.abs(my) > 10 && Math.abs(my) > Math.abs(mx)) { tracking = false; return; } // vertical scroll wins
-      if (mx < -10 && Math.abs(mx) > Math.abs(my)) { swiping = true; try { row.setPointerCapture(pid); } catch (_) {} }
+      if (Math.abs(mx) > 10 && Math.abs(mx) > Math.abs(my)) { swiping = true; try { row.setPointerCapture(pid); } catch (_) {} }
     }
-    if (swiping) { dx = Math.min(0, mx); row.style.transform = `translateX(${dx}px)`; }
+    if (!swiping) return;
+    let x = base + mx;
+    // Past the button width it gets stiff, so it never flies off.
+    if (Math.abs(x) > ACT_W) x = Math.sign(x) * (ACT_W + (Math.abs(x) - ACT_W) * 0.3);
+    dx = x; set(x, false);
   });
   const end = () => {
     if (!tracking) return;
     tracking = false;
     if (!swiping) return;
-    const w = row.offsetWidth || 300;
-    if (dx < -Math.min(110, w * 0.3)) {
-      row.classList.add('snap');
-      row.style.transform = `translateX(${-w}px)`;
-      setTimeout(onDelete, 180);
-    } else reset();
+    if (dx <= -ACT_W / 2) lock(-ACT_W);
+    else if (dx >= ACT_W / 2) lock(ACT_W);
+    else api.close();
   };
   row.addEventListener('pointerup', end);
-  row.addEventListener('pointercancel', () => { tracking = false; if (swiping) reset(); });
-  row.addEventListener('click', (ev) => { if (swiping) { ev.preventDefault(); swiping = false; return; } onTap(); });
+  row.addEventListener('pointercancel', () => { tracking = false; if (swiping) (base ? lock(base) : api.close()); });
+  row.addEventListener('click', (ev) => {
+    if (swiping) { ev.preventDefault(); swiping = false; return; }
+    if (base) { api.close(); return; }
+    onTap();
+  });
+  wrap.querySelector('.swipe-act.del').addEventListener('click', () => { api.close(false); onDelete(); });
+  wrap.querySelector('.swipe-act.pre').addEventListener('click', () => { api.close(); onPreset(); });
+}
+document.addEventListener('pointerdown', (ev) => { if (openRow && !openRow.wrap.contains(ev.target)) openRow.close(); }, true);
+$('todayPage').addEventListener('scroll', () => { if (openRow) openRow.close(); }, { passive: true });
+
+// Swipe right on a row: keep it as a preset (kcal for one, so "× 3" doesn't triple it).
+function presetFromEntry(e) {
+  const name = e.name.trim();
+  const calories = Math.round(e.calories / qtyOf(e));
+  const i = state.presets.findIndex((p) => norm(p.name) === norm(name));
+  if (i >= 0 && state.presets[i].calories === calories && state.presets[i].category === e.category) {
+    toast(t('“{name}” is already a preset', { name })); return;
+  }
+  const before = i >= 0 ? { ...state.presets[i] } : null;
+  const p = { ...(before || {}), name, category: e.category, calories };
+  if (i >= 0) state.presets[i] = p; else state.presets.push(p);
+  save();
+  toast(t('Saved “{name}” as a preset', { name }), t('Undo'), () => {
+    const j = state.presets.findIndex((x) => norm(x.name) === norm(name));
+    if (j >= 0) { if (before) state.presets[j] = before; else state.presets.splice(j, 1); }
+    save();
+  });
 }
 
 function dayDot(iso) {
@@ -712,18 +786,20 @@ async function storageInfo() {
   ];
   if (window.caches) {
     const v = (await caches.keys().catch(() => [])).filter((k) => k.startsWith('kcal-v')).sort((a, b) => parseInt(a.slice(6), 10) - parseInt(b.slice(6), 10)).pop();
-    if (v) parts.push(`App version: ${v}.`);
+    if (v) parts.push(`${t('App version')}: ${v}.`);
   }
   const vp = viewportInfo();
   parts.push(`Screen ${vp.screen} · view ${vp.view} · safe ${vp.top}/${vp.bottom}${isStandalone() ? (vp.top > 0 ? ' · see-through bar' : ' · solid bar') : ''}${vp.short ? ' · stretch fix on' : ''}.`);
   $('storageInfo').textContent = parts.join(' ');
+  const ver = window.caches ? (await caches.keys().catch(() => [])).find((k) => k.startsWith('kcal-v')) : null;
+  drawerFoot(p, ver);
 }
 
 /* ---------- Sheets (a small stack, so "New tag" can open on top of Log, and tools on top of the drawer) ---------- */
 
 let sheetStack = [];
 const topSheet = () => sheetStack[sheetStack.length - 1] || null;
-const CLOSE_MS = { drawer: 340, sheet: 280 }; // match the closing animations in styles.css
+const CLOSE_MS = { drawer: 220, sheet: 280 }; // match the closing animations in styles.css
 const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 function showLayer(s) {
   clearTimeout(s._closeT);
@@ -756,6 +832,8 @@ function closeSheet(all = false) {
     const s = sheetStack.pop();
     if (s) hideLayer(s);
     if (topSheet()) showLayer(topSheet());
+    // Back on the menu: its target and backup lines may have changed in Settings.
+    if (topSheet() === $('drawer')) { renderTargetSetting(); renderDataCard(); }
   }
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
 }
@@ -779,11 +857,8 @@ if (window.visualViewport) {
 
 function openDrawer() {
   $('restoreConfirm').hidden = true;
-  $('multiTimeToggle').checked = !!state.settings.multiTime;
-  $('burnNudgeToggle').checked = state.settings.burnNudge !== false;
-  renderLangSeg();
-  renderThemeSeg();
   renderTargetSetting();
+  renderDataCard();
   storageInfo();
   // A peek at the starred tags, in their own colours.
   $('tagsPreview').replaceChildren(...state.tags.filter((t) => t.pinned).slice(0, 5).map((t) => tagTile(t.name, 'row-ico mini', 16)));
@@ -1136,12 +1211,31 @@ function openNum(mode, date = selected) {
   numDate = date;
   const i = $('numInput');
   const day = fmtDay(date, { month: 'short', day: 'numeric' });
-  if (mode === 'target') {
+  if (mode === 'target' || mode === 't-eaten') {
+    numMode = 't-eaten';
     $('numTitle').textContent = t('Daily target');
     $('numHint').textContent = t('How much you plan to eat in a day (kcal). Clear it to turn the target off.');
     i.inputMode = 'numeric';
     i.placeholder = '2000';
-    i.value = state.settings.target ? String(state.settings.target) : '';
+    i.value = state.settings.targets.eaten.manual ? String(state.settings.targets.eaten.manual) : '';
+  } else if (mode === 't-burned') {
+    $('numTitle').textContent = t('Burn target');
+    $('numHint').textContent = t('How much you aim to burn in a day (kcal), as Google Health / Fitbit counts it. Clear it to turn it off.');
+    i.inputMode = 'numeric';
+    i.placeholder = '3000';
+    i.value = state.settings.targets.burned.manual ? String(state.settings.targets.burned.manual) : '';
+  } else if (mode === 't-water') {
+    $('numTitle').textContent = t('Water target');
+    $('numHint').textContent = t('Glasses of water a day. Clear it to turn it off.');
+    i.inputMode = 'numeric';
+    i.placeholder = '8';
+    i.value = state.settings.targets.water.manual ? String(state.settings.targets.water.manual) : '';
+  } else if (mode === 'goal') {
+    $('numTitle').textContent = t('Goal weight');
+    $('numHint').textContent = t('The weight you’re aiming for (kg). Progress shows a range from 3 kg under it up to it.');
+    i.inputMode = 'decimal';
+    i.placeholder = '83';
+    i.value = fmtNum1(goalHigh());
   } else if (mode === 'burned') {
     $('numTitle').textContent = t('Burned · {day}', { day });
     $('numHint').textContent = t('Total from Google Health / Fitbit (kcal).');
@@ -1153,19 +1247,27 @@ function openNum(mode, date = selected) {
     const last = lastWeight(date);
     $('numHint').textContent = (last && last.date !== date
       ? t('Last: {kg} kg on {date}. ', { kg: fmtKg(last.kg), date: fmtDay(last.date, { month: 'short', day: 'numeric' }) }) : '')
-      + t('Goal {lo}–{hi} kg. One weigh-in per day, best in the morning.', { lo: GOAL_LOW, hi: GOAL_HIGH });
+      + t('Goal {lo}–{hi} kg. One weigh-in per day, best in the morning.', { lo: goalLow(), hi: goalHigh() });
     i.inputMode = 'decimal';
     i.placeholder = last ? fmtKg(last.kg) : 'kg';
     i.value = state.weights[date] != null ? fmtKg(state.weights[date]) : '';
   }
   $('numError').hidden = true;
-  openSheet('numSheet', { stack: fromDrawer() });
+  openSheet('numSheet', { stack: fromDrawer() || topSheet() === $('settingsSheet') });
   i.focus();
 }
-$('targetRow').addEventListener('click', () => openNum('target'));
-$('targetSetting').addEventListener('click', () => openNum('target'));
+$('targetRow').addEventListener('click', () => openNum('t-eaten'));
+$('targetSetting').addEventListener('click', () => openSettings('paneTargets'));
 function renderTargetSetting() {
-  $('targetSettingVal').textContent = state.settings.target ? `${fmtInt(state.settings.target)} kcal` : t('Off');
+  const v = targetOf('eaten');
+  const dyn = state.settings.targets.eaten.mode === 'dynamic';
+  $('targetSettingVal').textContent = v ? `${fmtInt(v)} kcal${dyn ? ` · ${t('auto')}` : ''}` : t('Off');
+}
+// After a number sheet closes: refresh whatever sits under it.
+function afterNum() {
+  render();
+  if (!$('drawer').hidden) renderTargetSetting();
+  if (!$('settingsSheet').hidden) renderSettings();
 }
 $('burnedBtn').addEventListener('click', () => openNum('burned'));
 $('weightBtn').addEventListener('click', () => openNum('weight'));
@@ -1178,10 +1280,23 @@ $('numForm').addEventListener('submit', (e) => {
   const err = (m) => { $('numError').textContent = m; $('numError').hidden = false; };
   if (raw === '') return clearNum();
   const n = Number(raw);
-  if (numMode === 'target') {
+  if (numMode === 't-eaten' || numMode === 't-burned') {
     if (!/^\d+$/.test(raw) || n < 500 || n > 10000) return err(t('A whole number from 500 to 10,000, please.'));
-    state.settings.target = n;
-    save(); closeSheet(); render(); if (topSheet() === $('drawer')) renderTargetSetting();
+    const x = state.settings.targets[numMode.slice(2)];
+    x.manual = n; x.mode = 'manual';
+    save(); closeSheet(); afterNum();
+    return;
+  }
+  if (numMode === 't-water') {
+    if (!/^\d+$/.test(raw) || n < 1 || n > 40) return err(t('A whole number from 1 to 40, please.'));
+    Object.assign(state.settings.targets.water, { manual: n, mode: 'manual' });
+    save(); closeSheet(); afterNum();
+    return;
+  }
+  if (numMode === 'goal') {
+    if (!Number.isFinite(n) || n < 30 || n > 300) return err(t('Weight in kg, e.g. 84.6'));
+    state.settings.goal.weight = Math.round(n * 10) / 10;
+    save(); closeSheet(); afterNum();
     return;
   }
   if (numMode === 'burned') {
@@ -1195,10 +1310,10 @@ $('numForm').addEventListener('submit', (e) => {
   save(); closeSheet(); render();
 });
 function clearNum() {
-  if (numMode === 'target') state.settings.target = null;
+  if (numMode === 'goal') { closeSheet(); return; } // a goal weight can be changed, not removed
+  if (numMode.startsWith('t-')) Object.assign(state.settings.targets[numMode.slice(2)], { manual: null, mode: 'off' });
   else if (numMode === 'burned') delete state.dailyBurned[numDate]; else delete state.weights[numDate];
-  save(); closeSheet(); render();
-  if (topSheet() === $('drawer')) renderTargetSetting();
+  save(); closeSheet(); afterNum();
 }
 $('numClear').addEventListener('click', clearNum);
 
@@ -1395,18 +1510,25 @@ function renderProgress() {
   const days = (n) => t(n === 1 ? '{n} day' : '{n} days', { n });
   const latest = lastWeight(logicalToday());
   const tNet = netDays.length ? sum(netDays.map((d) => d.net)) : null;
+  // v9: four tiles (average a day as the big number, the total and the days counted underneath).
+  const perDay = (x) => el('small', { class: 'per' }, ` ${t('/day')}`);
+  const tile2 = (label, value, cls, subs, key) => el('div', { class: 'stat' },
+    el('div', { class: 'label' }, key ? el('i', { class: 'key ' + key }) : null, label),
+    el('div', { class: 'stat-val ' + cls }, ...value), ...subs.map((x) => el('div', { class: 'stat-sub' }, x)));
+  const wTxt = wChange != null ? `${wChange > 0 ? '+' : wChange < 0 ? '−' : ''}${fmtKg(Math.abs(wChange))} kg` : null;
   $('progStats').replaceChildren(
-    tile(t('Total eaten'), eatenDays.length ? fmtInt(sum(eatenDays.map((d) => d.eaten))) : '–', '', t('{n} of {d} days logged', { n: eatenDays.length, d: progDays }), 'key-eaten'),
-    tile(t('Avg eaten'), eatenDays.length ? fmtInt(avg(eatenDays.map((d) => d.eaten))) : '–', '', t('per logged day'), 'key-eaten'),
-    tile(t('Total burned'), burnDays.length ? fmtInt(sum(burnDays.map((d) => d.burned))) : '–', '', t('{x} with burn', { x: days(burnDays.length) }), 'key-burned'),
-    tile(t('Avg burned'), burnDays.length ? fmtInt(avg(burnDays.map((d) => d.burned))) : '–', '', t('per day with burn'), 'key-burned'),
-    tile(t('Total net'), tNet != null ? fmtSigned(tNet) : '–', tNet != null ? netClass(tNet / netDays.length) : 'muted', t('{x} with both', { x: days(netDays.length) })),
-    tile(t('Avg net'), aNet != null ? fmtSigned(aNet) : '–', aNet != null ? netClass(aNet) : 'muted', t('per day')),
-    tile(t('Weight now'), latest ? `${fmtKg(latest.kg)} kg` : '–', '', latest ? t('weighed {date}', { date: fmtDay(latest.date, { month: 'short', day: 'numeric' }) }) : t('no weigh-in yet')),
-    tile(t('Weight change'), wChange != null ? `${wChange > 0 ? '+' : wChange < 0 ? '−' : ''}${fmtKg(Math.abs(wChange))} kg` : '–',
-      wChange != null ? (wChange < 0 ? 'good' : wChange > 0 ? 'warn' : '') : 'muted', t('in the last {x}', { x: days(progDays) })),
+    tile2(t('Eaten'), eatenDays.length ? [fmtInt(avg(eatenDays.map((d) => d.eaten))), perDay()] : ['–'], eatenDays.length ? '' : 'muted',
+      [t('{n} total', { n: fmtInt(sum(eatenDays.map((d) => d.eaten))) }), t('{n} of {d} days logged', { n: eatenDays.length, d: progDays })], 'key-eaten'),
+    tile2(t('Burned'), burnDays.length ? [fmtInt(avg(burnDays.map((d) => d.burned))), perDay()] : ['–'], burnDays.length ? '' : 'muted',
+      [t('{n} total', { n: fmtInt(sum(burnDays.map((d) => d.burned))) }), t('{x} with burn', { x: days(burnDays.length) })], 'key-burned'),
+    tile2(t('Net'), aNet != null ? [fmtSigned(aNet), perDay()] : ['–'], aNet != null ? netClass(aNet) : 'muted',
+      [tNet != null ? t('{n} total', { n: fmtSigned(tNet) }) : t('needs burned'), t('{x} with both', { x: days(netDays.length) })]),
+    tile2(t('Weight'), latest ? [`${fmtKg(latest.kg)} kg`] : ['–'], latest ? '' : 'muted',
+      [latest ? t('weighed {date}', { date: fmtDay(latest.date, { month: 'short', day: 'numeric' }) }) : t('no weigh-in yet'),
+        wTxt ? el('span', { class: wChange < 0 ? 'good' : wChange > 0 ? 'warn' : '' }, t('{x} in {d}', { x: wTxt, d: days(progDays) })) : t('no change yet')]),
   );
   renderStreak();
+  renderPlanCard();
   renderRangeTarget(data);
   renderGoal();
   renderAlcohol();
@@ -1538,11 +1660,11 @@ function drawNet(data) {
 function drawWeight(data) {
   const host = $('chartWeight');
   const pts = data.map((d, i) => ({ i, v: d.weight })).filter((p) => p.v != null);
-  const all = [...pts.map((p) => p.v), GOAL_LOW, GOAL_HIGH];
+  const all = [...pts.map((p) => p.v), goalLow(), goalHigh()];
   const lo = Math.floor(Math.min(...all) - 1); const hi = Math.ceil(Math.max(...all) + 1);
   const f = chartFrame(host, data, 140, lo, hi, [lo, Math.round((lo + hi) / 2), hi], (t) => `${t}`);
   // Goal band first, under the line
-  f.s.insertBefore(svg('rect', { x: f.padL, y: f.y(GOAL_HIGH), width: f.W - f.padL - 6, height: f.y(GOAL_LOW) - f.y(GOAL_HIGH), class: 'goal-band' }), f.s.firstChild);
+  f.s.insertBefore(svg('rect', { x: f.padL, y: f.y(goalHigh()), width: f.W - f.padL - 6, height: f.y(goalLow()) - f.y(goalHigh()), class: 'goal-band' }), f.s.firstChild);
   if (pts.length > 1) f.s.append(svg('polyline', { points: pts.map((p) => `${f.x(p.i)},${f.y(p.v)}`).join(' '), class: 'line-weight' }));
   // Smoothed trend on top: it moves slowly, so a salty dinner or a hot day doesn't swing it.
   const trend = weightTrend(data[0].date, data[data.length - 1].date);
@@ -1584,7 +1706,7 @@ function goalEstimate() {
   const latest = lastWeight(today);
   if (!latest) return { title: t('Weigh in to get an estimate.') };
   const now = tr != null ? tr : latest.kg;
-  if (now <= GOAL_HIGH) return { title: t('You’re in your goal range.'), good: true, sub: t('Trend weight {kg} kg.', { kg: fmtKg(now) }) };
+  if (now <= goalHigh()) return { title: t('You’re in your goal range.'), good: true, sub: t('Trend weight {kg} kg.', { kg: fmtKg(now) }) };
   const net = [];
   for (let i = 1; i <= 28; i++) {
     const d = addDays(today, -i);
@@ -1592,7 +1714,7 @@ function goalEstimate() {
     const items = entriesFor(d);
     if (b != null && items.length) net.push(items.reduce((a, e) => a + e.calories, 0) - b);
   }
-  const togo = now - GOAL_HIGH;
+  const togo = now - goalHigh();
   const sub0 = t('{kg} kg to go', { kg: fmtKg(togo) });
   if (net.length < 5) return { title: t('Not enough data yet'), sub: `${sub0} · ${t('Add burned on at least 5 days to get an estimate.')}` };
   const avg = Math.round(net.reduce((a, x) => a + x, 0) / net.length);
@@ -1609,9 +1731,22 @@ function goalEstimate() {
 // don't count, or a forgotten day would look like 2,000 kcal of room you never had.
 function renderRangeTarget(data) {
   const card = $('targetCard');
-  const goal = state.settings.target;
-  card.hidden = !goal;
-  if (!goal) return;
+  const goal = targetOf('eaten');
+  const bT = targetOf('burned'); const wT = targetOf('water');
+  card.hidden = !goal && !bT && !wT;
+  if (card.hidden) return;
+  const hits = [];
+  if (bT) {
+    const bd = data.filter((d) => d.burned != null);
+    hits.push(el('div', { class: 'hit-row' }, el('span', { class: 'label' }, el('i', { class: 'key key-burned' }), t('Burn target {n}', { n: fmtInt(bT) })),
+      el('span', { class: 'tnum' }, bd.length ? t('hit on {n} of {d} days', { n: bd.filter((d) => d.burned >= bT).length, d: bd.length }) : t('no burned yet'))));
+  }
+  if (wT) {
+    const wd = data.filter((d) => d.water);
+    hits.push(el('div', { class: 'hit-row' }, el('span', { class: 'label' }, el('i', { class: 'key key-water' }), t('Water target {n}', { n: wT })),
+      el('span', { class: 'tnum' }, wd.length ? t('hit on {n} of {d} days', { n: wd.filter((d) => d.water >= wT).length, d: wd.length }) : t('no water yet'))));
+  }
+  if (!goal) { card.replaceChildren(el('div', { class: 'label' }, t('Targets')), ...hits); return; }
   const logged = data.filter((d) => d.eaten != null);
   const eaten = logged.reduce((a, d) => a + d.eaten, 0);
   const total = goal * logged.length;
@@ -1626,7 +1761,8 @@ function renderRangeTarget(data) {
     el('div', { class: 'stat-sub tnum' }, logged.length
       ? `${t('{e} of {total} kcal', { e: fmtInt(eaten), total: fmtInt(total) })} · ${t(over ? '{n} over' : '{n} under', { n: fmtInt(Math.abs(total - eaten)) })}`
       : t('No days logged in this range.')),
-    el('div', { class: 'stat-sub' }, t('{d} logged days × {g} kcal. Days with nothing logged don’t count.', { d: logged.length, g: fmtInt(goal) })));
+    el('div', { class: 'stat-sub' }, t('{d} logged days × {g} kcal. Days with nothing logged don’t count.', { d: logged.length, g: fmtInt(goal) })),
+    ...hits);
 }
 
 function renderGoal() {
@@ -1634,7 +1770,7 @@ function renderGoal() {
   $('goalCard').replaceChildren(
     el('span', { class: 'info-ico', style: '--tint:#34C46A' }, icon('star', 20)),
     el('div', { class: 'info-text' },
-      el('div', { class: 'label' }, t('Goal {hi} kg', { hi: GOAL_HIGH })),
+      el('div', { class: 'label' }, t('Goal {hi} kg', { hi: goalHigh() })),
       el('div', { class: 'info-main' + (g.good ? '' : ' muted-main') }, g.title),
       g.sub ? el('div', { class: 'stat-sub' }, g.sub) : null));
 }
@@ -1949,7 +2085,7 @@ function buildTxt(days, end) {
   const first = dates[0];
   const last = dates[dates.length - 1];
   const title = first === last ? fmtLongEn(last) : `${fmtLongEn(first)} – ${fmtLongEn(last)}`;
-  const lines = [`CALORIE & ENERGY LOG (${title})`, 'Goal weight: 80–83 kg. Days run midnight to midnight (Late Night = 12–4 AM, the start of the day).'];
+  const lines = [`CALORIE & ENERGY LOG (${title})`, `Goal weight: ${goalLow()}–${goalHigh()} kg. Days run midnight to midnight (Late Night = 12–4 AM, the start of the day).`];
   if (!list.length) { lines.push('', 'No data in this range.'); return lines.join('\n') + '\n'; }
   if (list.length > 1) {
     const withFood = list.filter((d) => d.items.length);
@@ -2022,7 +2158,7 @@ function renderExport() {
 }
 function openExport() { showMore = false; renderExport(); openSheet('exportSheet', { stack: fromDrawer() }); $('exportPreview').scrollTop = 0; }
 $('openExport').addEventListener('click', openExport);
-$('shareBtn').addEventListener('click', openExport);
+$('streakBtn').addEventListener('click', () => { if (page !== 'progress') goPage('progress'); $('progressPage').scrollTo({ top: 0, behavior: reduceMotion() ? 'auto' : 'smooth' }); });
 
 function exportName(ext) {
   const dates = rangeDates(rangeDays);
@@ -2078,6 +2214,7 @@ function checkRollover() {
   if (t !== shownToday) {
     if (selected === shownToday) selected = t; // follow "today" across midnight
     shownToday = t;
+    refreshDynamic(); // a new day may bring a monthly dynamic-target update
     render();
   }
 }
@@ -2124,6 +2261,258 @@ if ('serviceWorker' in navigator) {
   });
 }
 
+/* ---------- v9: targets (eaten, burned, water), goal, plan ----------
+   Each target is Off, Manual (a number you type) or Dynamic: worked out from your own last days
+   (up to 90; fewer if you're new), refreshed by itself once a month or with the refresh button.
+   The plan behind it: burn what you usually burn, eat that minus the deficit your pace needs
+   (pace kg a week × 7,700 kcal ÷ 7). Eating never goes under 1,200; then the burn goes up instead.
+   All local, all from your numbers. A rough guide, not medical advice. */
+const TARGET_KEYS = ['eaten', 'burned', 'water'];
+const PACES = [0.25, 0.5, 0.75, 1];
+const PLAN_MILESTONES = [7, 30, 90, 180, 365];
+const EAT_FLOOR = 1200;
+const DYN_MAX_DAYS = 90;
+const DYN_EVERY_MS = 30 * 86400000;
+const round50 = (n) => Math.round(n / 50) * 50;
+
+function targetOf(k) {
+  const x = state.settings.targets[k];
+  return x.mode === 'manual' ? x.manual : x.mode === 'dynamic' ? x.dyn : null;
+}
+
+// Averages over the last `days` complete days (today is still going), each from the days that have it.
+function recentAverages(days) {
+  const today = logicalToday();
+  const eat = []; const burn = []; const water = [];
+  const byDate = new Map();
+  for (const e of state.entries) byDate.set(e.date, (byDate.get(e.date) || 0) + e.calories);
+  for (let i = 1; i <= days; i++) {
+    const d = addDays(today, -i);
+    if (byDate.has(d)) eat.push(byDate.get(d));
+    if (state.dailyBurned[d] != null) burn.push(state.dailyBurned[d]);
+    if (state.water[d]) water.push(state.water[d]);
+  }
+  const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
+  return { days, eat: avg(eat), burn: avg(burn), water: avg(water), nEat: eat.length, nBurn: burn.length, nWater: water.length };
+}
+
+// Days from the first thing you ever logged up to yesterday.
+function dataSpan() {
+  let first = null;
+  const see = (d) => { if (!first || d < first) first = d; };
+  state.entries.forEach((e) => see(e.date));
+  Object.keys(state.dailyBurned).forEach(see);
+  Object.keys(state.water).forEach(see);
+  return first ? Math.max(0, daysBetween(first, logicalToday())) : 0;
+}
+const loggedDays = () => new Set(state.entries.map((e) => e.date)).size;
+
+function currentWeight() {
+  const today = logicalToday();
+  const tr = weightTrend(today, today)[today];
+  const last = lastWeight(today);
+  return tr != null ? tr : last ? last.kg : null;
+}
+
+function planFrom(av) {
+  if (av.burn == null && av.eat == null) return null;
+  const { weight, pace } = state.settings.goal;
+  const now = currentWeight();
+  const toLose = now != null ? Math.round((now - weight) * 10) / 10 : null;
+  const deficit = toLose != null && toLose <= 0 ? 0 : Math.round((pace * KCAL_PER_KG) / 7);
+  let burn = av.burn != null ? round50(av.burn) : null;
+  let eat = round50((burn != null ? burn : av.eat) - deficit);
+  let raised = false;
+  if (eat < EAT_FLOOR) { eat = EAT_FLOOR; if (burn != null) { burn = round50(EAT_FLOOR + deficit); raised = true; } }
+  return { eat, burn, deficit, toLose, raised, av };
+}
+
+function dynamicValue(k, span) {
+  if (span < 1) return null;
+  const av = recentAverages(span);
+  if (k === 'water') return av.nWater >= 3 ? Math.max(1, Math.ceil(av.water)) : null;
+  if ((k === 'burned' ? av.nBurn : Math.max(av.nEat, av.nBurn)) < 3) return null;
+  const p = planFrom(av);
+  if (!p) return null;
+  return k === 'eaten' ? p.eat : p.burn;
+}
+
+// Recalculate dynamic targets: when asked (refresh button), or by themselves once a month.
+function refreshDynamic(force = false, only = null) {
+  const span = Math.min(DYN_MAX_DAYS, dataSpan());
+  let changed = false;
+  for (const k of TARGET_KEYS) {
+    if (only && k !== only) continue;
+    const x = state.settings.targets[k];
+    if (x.mode !== 'dynamic') continue;
+    if (!force && x.dyn != null && x.dynAt && Date.now() - x.dynAt < DYN_EVERY_MS) continue;
+    const v = dynamicValue(k, span);
+    if (v == null && !force) continue;
+    x.dyn = v; x.dynAt = v == null ? 0 : Date.now(); x.dynDays = span; changed = true;
+  }
+  if (changed) save();
+  return span;
+}
+
+/* ---------- Plan card (Today at each milestone, and always on Progress) ---------- */
+function planView(windowDays, label, actions) {
+  const p = planFrom(recentAverages(windowDays));
+  if (!p || (p.av.nEat < 3 && p.av.nBurn < 3)) return null;
+  const { weight, pace } = state.settings.goal;
+  const did = p.av.burn != null && p.av.eat != null
+    ? t('Last {n} days: you ate {e} and burned {b} a day on average.', { n: windowDays, e: fmtInt(p.av.eat), b: fmtInt(p.av.burn) })
+    : p.av.eat != null ? t('Last {n} days: you ate {e} a day on average.', { n: windowDays, e: fmtInt(p.av.eat) })
+      : t('Last {n} days: you burned {b} a day on average.', { n: windowDays, b: fmtInt(p.av.burn) });
+  const why = p.toLose == null ? t('Weigh in to aim this at your goal weight.')
+    : p.toLose <= 0 ? t('You’re at your goal weight: eat about what you burn.')
+      : t('To lose {p} kg a week toward {g} kg: about {d} kcal a day under what you burn.', { p: String(pace), g: fmtNum1(weight), d: fmtInt(p.deficit) });
+  return [
+    el('div', { class: 'plan-head' }, el('span', { class: 'info-ico', style: '--tint:#3D8FD6' }, icon('target', 20)),
+      el('div', { class: 'info-text' }, el('div', { class: 'label' }, label),
+        el('div', { class: 'info-main' }, p.burn != null ? t('Eat up to {e} · burn {b}', { e: fmtInt(p.eat), b: fmtInt(p.burn) }) : t('Eat up to {e} a day', { e: fmtInt(p.eat) })))),
+    el('div', { class: 'stat-sub' }, did),
+    el('div', { class: 'stat-sub' }, why),
+    p.raised ? el('div', { class: 'stat-sub' }, t('Eating stays at {f} or more, so the plan asks you to burn more instead.', { f: fmtInt(EAT_FLOOR) })) : null,
+    el('div', { class: 'stat-sub muted-note' }, t('A rough guide from your own numbers, not medical advice.')),
+    actions(p),
+  ].filter(Boolean);
+}
+function usePlan(p, milestone) {
+  const T = state.settings.targets;
+  Object.assign(T.eaten, { mode: 'manual', manual: p.eat });
+  if (p.burn != null) Object.assign(T.burned, { mode: 'manual', manual: p.burn });
+  if (milestone) state.settings.planSeen = milestone;
+  save(); render();
+  toast(p.burn != null ? t('Targets set: eat up to {e}, burn {b}.', { e: fmtInt(p.eat), b: fmtInt(p.burn) }) : t('Target set: eat up to {e}.', { e: fmtInt(p.eat) }));
+}
+const planInUse = (p) => targetOf('eaten') === p.eat && (p.burn == null || targetOf('burned') === p.burn);
+function milestoneNow() {
+  const n = loggedDays();
+  return PLAN_MILESTONES.filter((m) => n >= m).pop() || 0;
+}
+function renderPlanToday() {
+  const card = $('planToday');
+  const m = milestoneNow();
+  const show = m > (state.settings.planSeen || 0) && page === 'today' && selected === logicalToday();
+  const view = show ? planView(Math.min(m, DYN_MAX_DAYS), t('Your plan · after {n} days', { n: m }), (p) => el('div', { class: 'plan-actions' },
+    el('button', { type: 'button', class: 'ghost', onclick: () => { state.settings.planSeen = m; save(); renderPlanToday(); } }, t('Not now')),
+    el('button', { type: 'button', class: 'primary small-btn', onclick: () => usePlan(p, m) }, t('Use as targets')))) : null;
+  card.hidden = !view;
+  if (view) card.replaceChildren(...view);
+}
+function renderPlanCard() {
+  const card = $('planCard');
+  const view = loggedDays() >= PLAN_MILESTONES[0] ? planView(progDays, t('Plan from the last {n} days', { n: progDays }), (p) => (planInUse(p)
+    ? el('div', { class: 'stat-sub good' }, t('These are your targets now.'))
+    : el('button', { type: 'button', class: 'ghost small-btn', onclick: () => usePlan(p) }, t('Use as targets')))) : null;
+  card.hidden = !view;
+  if (view) card.replaceChildren(...view);
+}
+
+/* ---------- Streak flame (top right) ---------- */
+function renderStreakBtn() {
+  const { n, today } = streakInfo();
+  $('streakNum').textContent = String(n);
+  const b = $('streakBtn');
+  b.classList.toggle('lit', today && n > 0);
+  b.classList.toggle('alive', !today && n > 0);
+  b.setAttribute('aria-label', t('{n}-day streak. Open Progress.', { n }));
+}
+
+/* ---------- Menu: "Your data" card + footer ---------- */
+function renderDataCard() {
+  const at = state.meta.lastBackupAt || 0;
+  const line = $('backupLine');
+  if (!at) { line.textContent = t('No backup yet.'); line.className = 'backup-line warn'; return; }
+  const ago = daysBetween(isoOf(new Date(at)), logicalToday());
+  const when = new Date(at).toLocaleDateString(LOCALE, { month: 'short', day: 'numeric' });
+  line.textContent = `${t('Last backup: {date}', { date: when })} · ${ago === 0 ? t('today') : ago === 1 ? t('yesterday') : t('{n} days ago', { n: ago })}`;
+  line.className = 'backup-line' + (ago > BACKUP_DAYS ? ' warn' : '');
+}
+async function drawerFoot(persisted, version) {
+  const foot = $('drawerFoot');
+  const v = version ? version.replace('kcal-', '') : '';
+  const base = `CalPal ${v} · ${t('{n} entries', { n: fmtInt(state.entries.length) })} · ${t('stored on this phone')}`.replace('CalPal  ·', 'CalPal ·');
+  foot.replaceChildren(el('span', {}, base));
+  if (!isStandalone() && persisted !== true) foot.append(el('span', { class: 'warn' }, t('Add to Home Screen so iPhone keeps your data.')));
+}
+
+/* ---------- Settings window: categories, then one page at a time ---------- */
+let setPane = null;
+function openSettings(pane = null) {
+  renderSettings();
+  showPane(pane, false);
+  openSheet('settingsSheet', { stack: fromDrawer() });
+}
+function showPane(id, animate = true) {
+  setPane = id;
+  document.querySelectorAll('#settingsSheet .set-pane').forEach((x) => { x.hidden = x.id !== (id || 'setHome'); });
+  const cur = $(id || 'setHome');
+  if (animate && !reduceMotion()) { cur.classList.remove('enter-right', 'enter-left'); void cur.offsetWidth; cur.classList.add(id ? 'enter-right' : 'enter-left'); }
+  $('setBack').hidden = !id;
+  $('setTitle').textContent = id ? t(cur.dataset.title.replace(/&amp;/g, '&')) : t('Settings');
+  $('settingsSheet').querySelector('.set-body').scrollTop = 0;
+}
+$('setBack').addEventListener('click', () => showPane(null));
+$('openSettings').addEventListener('click', () => openSettings());
+document.querySelectorAll('#setHome .set-row').forEach((b) => b.addEventListener('click', () => showPane(b.dataset.pane)));
+function renderSettings() {
+  $('multiTimeToggle').checked = !!state.settings.multiTime;
+  $('burnNudgeToggle').checked = state.settings.burnNudge !== false;
+  renderLangSeg();
+  renderThemeSeg();
+  const th = state.settings.theme || 'system';
+  $('setAppearanceVal').textContent = t(th === 'system' ? 'System' : th === 'light' ? 'Light' : 'Dark');
+  renderTargetsPane();
+  storageInfo();
+}
+
+function renderTargetsPane() {
+  const box = $('targetsBox');
+  const { goal } = state.settings;
+  const row = (label, value, onClick, cls = '') => el('button', { type: 'button', class: 'menu-row ' + cls, onclick: onClick },
+    el('span', { class: 'menu-name' }, label), el('span', { class: 'menu-val tnum' }, value), icon('chevRight', 16));
+  const goalBlock = el('div', { class: 'set-card' },
+    el('div', { class: 'set-label' }, t('Goal')),
+    row(t('Goal weight'), `${fmtNum1(goal.weight)} kg`, () => openNum('goal')),
+    el('div', { class: 'set-sub' }, t('Pace (kg a week)')),
+    el('div', { class: 'segmented four small', id: 'paceSeg', role: 'radiogroup', 'aria-label': t('Pace (kg a week)') }));
+  radioGroup(goalBlock.querySelector('#paceSeg'), PACES.map((v) => ({ value: v, label: String(v) })), goal.pace, (v) => {
+    goal.pace = v; save(); refreshDynamic(true); renderTargetsPane(); render();
+  });
+  const names = { eaten: t('Eat up to'), burned: t('Burn at least'), water: t('Water') };
+  const unit = (k, v) => (k === 'water' ? t(v === 1 ? '1 glass' : '{n} glasses', { n: v }) : `${fmtInt(v)} kcal`);
+  const blocks = TARGET_KEYS.map((k) => {
+    const x = state.settings.targets[k];
+    const card = el('div', { class: 'set-card' },
+      el('div', { class: 'set-label' }, names[k]),
+      el('div', { class: 'segmented three small', role: 'radiogroup', 'aria-label': names[k] }));
+    radioGroup(card.querySelector('.segmented'), [['off', 'Off'], ['manual', 'Manual'], ['dynamic', 'Dynamic']].map(([v, l]) => ({ value: v, label: t(l) })), x.mode, (v) => {
+      if (v === 'manual' && !x.manual) { openNum('t-' + k); return; }
+      x.mode = v;
+      if (v === 'dynamic') refreshDynamic(true, k);
+      save(); renderTargetsPane(); render();
+    });
+    if (x.mode === 'manual') card.append(row(t('Target'), unit(k, x.manual), () => openNum('t-' + k)));
+    if (x.mode === 'dynamic') {
+      const val = x.dyn != null ? unit(k, x.dyn) : t('Not enough data yet');
+      const note = x.dyn != null
+        ? t('From your last {n} days · updated {date}', { n: x.dynDays, date: new Date(x.dynAt).toLocaleDateString(LOCALE, { month: 'short', day: 'numeric' }) })
+        : t('Needs at least 3 days with this logged.');
+      card.append(el('div', { class: 'dyn-row' },
+        el('div', { class: 'dyn-text' }, el('div', { class: 'dyn-val tnum' + (x.dyn == null ? ' muted' : '') }, val), el('div', { class: 'set-sub' }, note)),
+        el('button', { type: 'button', class: 'refresh-btn', 'aria-label': t('Refresh from your recent days'), onclick: (ev) => {
+          const b = ev.currentTarget; b.classList.remove('spin'); void b.offsetWidth; b.classList.add('spin');
+          const span = refreshDynamic(true, k); renderTargetsPane(); render();
+          toast(state.settings.targets[k].dyn != null ? t('Updated from your last {n} days.', { n: span }) : t('Not enough data yet'));
+        } }, icon('repeat', 20))));
+    }
+    return card;
+  });
+  box.replaceChildren(goalBlock, ...blocks,
+    el('p', { class: 'set-note' }, t('Dynamic looks at your last 90 days at most (fewer if you’re new) and updates itself once a month. Tap the arrows to update now. Eat up to is what you usually burn minus what your pace needs; it never goes under 1,200. A rough guide, not medical advice.')));
+}
+
 /* ---------- Go ---------- */
 
 translateStatic();
@@ -2131,6 +2520,7 @@ paintIcons();
 fixViewport();
 applyTheme();
 if (state.entries.length) askPersist();
+refreshDynamic();
 render();
 $('tourBtn').addEventListener('click', () => { closeSheet(true); if (page !== 'today') goPage('today'); setTimeout(() => window.startTour && startTour(), 380); });
 // Home-screen shortcut (long press on the icon, where the phone supports it): ./?action=log

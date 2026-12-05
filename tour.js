@@ -7,11 +7,12 @@
 (function () {
   const DONE_KEY = 'tour-done';
   const steps = () => [
-    { sel: '#logBtn', title: t('Log food or drink'), text: t('Tap here to add a meal or a drink: when, what, how many kcal and a tag. Your favourites sit at the top.') },
+    { sel: '#logBtn', title: t('Log food or drink'), text: t('Tap here to add a meal or a drink: when, what, how many kcal and a tag. Your favourites sit at the top. In the list, swipe a row left to delete it, right to save it as a preset.') },
     { sel: '#burnedBtn', title: t('Burned'), text: t('Copy the day’s burned total from Google Health / Fitbit. Days run midnight to midnight, like Google Health.') },
-    { sel: '.balance .metric:last-child', title: t('Net'), text: t('Net = eaten − burned. Green means a deficit; amber means near maintenance or over.') },
-    { sel: '.dates-row', title: t('Your days'), text: t('Tap a day to see it. Dots: green = deficit, amber = near or over, grey = logged without burned. Today has the bright outline.') },
-    { sel: '#shareBtn', title: t('Share with Gemini'), text: t('Send a day or a range to Gemini as text, or save a .txt / .csv file for your coach.') },
+    { sel: '.balance .metric:last-child', title: t('Net'), text: t('Net = eaten − burned. Green is a deficit, amber is near maintenance, red means you ate more than you burned.') },
+    { sel: '.dates-row', title: t('Your days'), text: t('Tap a day to see it. Dots: green = deficit, amber = near maintenance, red = surplus, grey = logged without burned. Today has the bright outline.') },
+    { sel: '#streakBtn', title: t('Your streak'), text: t('Days in a row with something logged. Tap the flame to open Progress: totals, charts and a plan from your own numbers.') },
+    { sel: '#menuBtn', title: t('Menu'), text: t('Share with Gemini, back up, presets, tags, past days and your daily target. Settings (language, theme, targets, tour, privacy) sit at the bottom.') },
     { sel: null, title: t('Add to Home Screen so iPhone keeps your data'),
       text: standalone() ? t('You’re already using CalPal from the Home Screen, so iPhone keeps your data. Back up now and then from the menu.')
         : t('1. In Safari, tap the Share button.\n2. Scroll down and tap “Add to Home Screen”.\n3. Tap Add, then open CalPal from its icon.') },
