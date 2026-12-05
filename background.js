@@ -1,21 +1,29 @@
-/* CalPal: the floating-symbols background (v9c).
-   One <canvas> fixed behind the app. It shows the icons of your starred tags, each in its own fun
-   colour, drifting slowly upward in three layers (far: small and soft; near: bigger and crisper).
-   Modes, in Settings → Appearance: Moving (default), Still (one frame, nothing moves) or Off.
-   "Reduce motion" on the phone turns Moving into Still.
+/* CalPal: the living background (v9c symbols, v9d aura and depth).
+   One <canvas> fixed behind the app, two things on it:
+   - The aura: four soft waves near the bottom, like a liquid level. It rises as you eat toward
+     what you've burned: green in a deficit, amber near maintenance, red when you've eaten more than
+     you burned (the same colours as Net). It follows the day you're looking at; on Progress it shows
+     the range's averages. The waves slide slowly past each other.
+   - The symbols of your starred tags, each in its own fun colour, drifting upward in three layers.
+     Scrolling moves the layers at different speeds, so the app gets a little depth.
+   Everything stays faint (5–12%) and the cards are solid, so nothing shows behind the numbers.
+   Everything moves slowly, except the moment you log something: its symbol rises from the Log
+   button and the aura catches up.
+   Modes, in Settings → Appearance: Moving (default), Still (nothing drifts; the aura still follows
+   the day) or Off. "Reduce motion" on the phone turns Moving into Still. No tilt sensor, no sound.
 
    Kept light on battery: every icon is drawn once per colour and layer into a small offscreen
-   canvas (the softness is baked in by drawing it small and scaling it up), so each frame is only
-   a handful of drawImage calls. At most 20 frames a second, 1× pixels on touch screens, and no
-   drawing at all while the app is in the background. */
+   canvas (the softness is baked in by drawing it small and scaling it up), so each frame is a
+   gradient and a handful of drawImage calls. At most 20 frames a second, 1× pixels on touch
+   screens, and no drawing at all while the app is in the background. */
 (() => {
   const DARK = ['#FF7A6B', '#FFB347', '#B5E36B', '#62C4F0', '#B79CFF', '#FF8FC7'];
   const LIGHT = ['#E25F4F', '#E08A1E', '#5FA82E', '#2C93CF', '#8565EA', '#D9579A'];
-  // far, middle, near
+  // far, middle, near. depth = how much the layer moves when you scroll.
   const LAYERS = [
-    { size: 24, alpha: 0.07, soft: 4, speed: 7, count: 4 },
-    { size: 34, alpha: 0.11, soft: 3, speed: 11, count: 4 },
-    { size: 46, alpha: 0.15, soft: 2, speed: 16, count: 4 },
+    { size: 24, alpha: 0.06, soft: 4, speed: 7, count: 4, depth: 0.04 },
+    { size: 34, alpha: 0.09, soft: 3, speed: 11, count: 4, depth: 0.09 },
+    { size: 46, alpha: 0.12, soft: 2, speed: 16, count: 4, depth: 0.16 },
   ];
   const FRAME_MS = 50; // 20 fps
   const touch = matchMedia('(pointer: coarse)').matches;
@@ -23,12 +31,15 @@
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 
   let canvas = null; let ctx = null; let W = 0; let H = 0;
-  let sprites = {}; // key `${icon}|${color}|${layer}` -> canvas
-  let glyphs = []; // [{ icon, color }]
+  let sprites = {};
+  let glyphs = [];
   let sig = '';
   let parts = [];
   let pops = [];
   let raf = 0; let last = 0; let running = false;
+  let scrollY = 0;
+  // Aura: shown values ease toward the targets.
+  const aura = { level: 0, to: 0, rgb: null, toRgb: null, on: false };
 
   const mode = () => {
     const m = (typeof state !== 'undefined' && state.settings && state.settings.bg) || 'moving';
@@ -36,6 +47,13 @@
   };
   const dark = () => document.documentElement.dataset.theme !== 'light';
   const hash = (s) => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
+  const cssRgb = (name) => {
+    const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    const m = /^#([0-9a-f]{6})$/i.exec(v);
+    if (!m) return [52, 196, 106];
+    const n = parseInt(m[1], 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  };
 
   function pickGlyphs() {
     const tags = (typeof state !== 'undefined' && state.tags) || [];
@@ -100,6 +118,7 @@
   }
   function seed() {
     parts = [];
+    if (!glyphs.length) return;
     LAYERS.forEach((L, li) => { for (let i = 0; i < L.count; i++) parts.push(newPart(li, true)); });
   }
 
@@ -122,18 +141,81 @@
     ctx.restore();
   }
 
-  function frame(now, dt) {
+  // The aura: four see-through sine waves stacked near the bottom (the way Ben's Fret app does it).
+  // Each wave is amp (bump height), len (bumps across the screen), spd (slide speed; some negative
+  // so they drift past each other) and al (how visible). Each is filled with a gradient from its
+  // colour at the surface to transparent below, which makes it read as soft liquid. The level rises
+  // as eaten approaches burned; a log makes the waves briefly taller (pulse).
+  // al is kept within the 5–12% rule.
+  const WAVES = [
+    { amp: 12, len: 1.1, spd: 0.5, al: 0.12 },
+    { amp: 9, len: 1.7, spd: -0.7, al: 0.095 },
+    { amp: 7, len: 2.4, spd: 0.95, al: 0.07 },
+    { amp: 5, len: 3.2, spd: -1.2, al: 0.05 },
+  ];
+  const AURA_MIN = 0.2; // just above the dock when nothing is eaten yet
+  const AURA_SPAN = 0.6; // eaten = burned lifts it this much more
+  let waveT = 0; let pulse = 0;
+  function drawAura(dim) {
+    if (!aura.on || !aura.rgb) return;
+    const a = aura.rgb.map(Math.round).join(',');
+    // The second colour: the same hue, a little lighter, so alternate waves read apart.
+    const b = aura.rgb.map((v) => Math.round(v + (255 - v) * 0.3)).join(',');
+    const base = H * (1 - (AURA_MIN + AURA_SPAN * aura.level + 0.04 * pulse));
+    ctx.save();
+    ctx.scale(dpr, dpr);
+    WAVES.forEach((w, i) => {
+      const c = i % 2 ? b : a;
+      const g = ctx.createLinearGradient(0, base - 30, 0, H);
+      g.addColorStop(0, `rgba(${c},${(w.al * dim).toFixed(3)})`);
+      g.addColorStop(1, `rgba(${c},0)`);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(0, H);
+      for (let x = 0; x <= W + 10; x += 10) {
+        ctx.lineTo(x, base + Math.sin((x / W) * Math.PI * 2 * w.len + waveT * w.spd + i * 1.7) * w.amp * (1 + 1.4 * pulse));
+      }
+      ctx.lineTo(W, H);
+      ctx.closePath();
+      ctx.fill();
+    });
+    ctx.restore();
+  }
+
+  function auraSettled() {
+    if (pulse > 0.01) return false;
+    if (!aura.on || !aura.rgb) return true;
+    return Math.abs(aura.level - aura.to) < 0.002 && aura.rgb.every((v, i) => Math.abs(v - aura.toRgb[i]) < 0.5);
+  }
+  function easeAura(dt) {
+    if (!aura.on || !aura.toRgb) { pulse *= Math.exp(-dt * 2.2); return; }
+    if (!aura.rgb) aura.rgb = aura.toRgb.slice();
+    pulse *= Math.exp(-dt * 2.2);
+    const k = 1 - Math.exp(-dt * 2.6); // about a second to settle
+    aura.level += (aura.to - aura.level) * k;
+    aura.rgb = aura.rgb.map((v, i) => v + (aura.toRgb[i] - v) * k);
+  }
+
+  function frame(now, dt, auraDt) {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     const night = document.documentElement.classList.contains('night') ? 0.8 : 1;
-    const light = dark() ? 1 : 1.25;
+    const light = dark() ? 1 : 1.2;
     const t = now / 1000;
+    easeAura(auraDt);
+    if (mode() === 'moving') waveT += dt || 0; else if (pulse > 0.01) waveT += auraDt || 0;
+    drawAura(night * (dark() ? 1 : 0.85));
     for (const p of parts) {
       if (dt) {
         p.y -= p.speed * dt; p.rot += p.spin * dt;
-        if (p.y < -LAYERS[p.li].size) Object.assign(p, newPart(p.li, false));
+        if (p.y < -LAYERS[p.li].size - H * LAYERS[p.li].depth) Object.assign(p, newPart(p.li, false));
       }
       const x = p.x + Math.sin(t * p.freq + p.phase) * p.sway;
-      drawSprite(p, x, p.y, LAYERS[p.li].alpha * night * light);
+      // Depth: the layers slide at different speeds as the page scrolls (wrapping, so none run out).
+      const L = LAYERS[p.li];
+      let y = p.y - scrollY * L.depth;
+      const span = H + L.size * 2;
+      y = ((y + L.size) % span + span) % span - L.size;
+      drawSprite(p, x, y, L.alpha * night * light);
     }
     // Pop on save: the tag's symbol rises from the Log button with a soft glow, then joins the drift.
     pops = pops.filter((q) => {
@@ -141,11 +223,10 @@
       const ease = 1 - Math.pow(1 - k, 3);
       const y = q.y0 - 90 * ease;
       const glow = Math.sin(Math.PI * k);
-      drawSprite(q.p, q.x, y, (0.12 + 0.4 * glow) * light, 0.5 + 0.7 * ease + 0.2 * glow);
+      drawSprite(q.p, q.x, y, (0.12 + 0.38 * glow) * light, 0.5 + 0.7 * ease + 0.2 * glow);
       if (k >= 1) {
-        // Joins the near layer in place of the oldest near symbol.
         const i = parts.findIndex((p) => p.li === 2);
-        Object.assign(q.p, { y, speed: LAYERS[2].speed });
+        Object.assign(q.p, { y: y + scrollY * LAYERS[2].depth, speed: LAYERS[2].speed });
         if (i >= 0) parts[i] = q.p; else parts.push(q.p);
         return false;
       }
@@ -156,48 +237,73 @@
   function loop(now) {
     raf = 0;
     if (!running) return;
-    const dt = last ? Math.min(0.25, (now - last) / 1000) : 0;
+    const dt = last ? Math.min(0.25, (now - last) / 1000) : 0.05;
     if (!last || now - last >= FRAME_MS) {
-      frame(now, mode() === 'moving' ? dt : 0);
+      frame(now, mode() === 'moving' && last ? dt : 0, dt);
       last = now;
     }
-    // Still mode only animates while a pop is on screen.
-    if (mode() === 'moving' || pops.length) raf = requestAnimationFrame(loop);
+    // Still mode only animates while something is settling (a pop, or the aura after a change).
+    if (mode() === 'moving' || pops.length || !auraSettled()) raf = requestAnimationFrame(loop);
     else { running = false; last = 0; }
   }
   function start() {
-    if (running || document.hidden || mode() === 'off') return;
+    if (running || document.hidden || mode() === 'off' || !canvas) return;
     running = true; last = 0;
     raf = requestAnimationFrame(loop);
   }
   function stop() { running = false; if (raf) cancelAnimationFrame(raf); raf = 0; last = 0; }
+  // One redraw without moving anything (scrolling in Still mode).
+  let pending = 0;
+  function redraw() {
+    if (running || pending || !canvas || mode() === 'off') return;
+    pending = requestAnimationFrame((now) => { pending = 0; frame(now, 0, 0); });
+  }
 
-  async function apply() {
-    const m = mode();
-    if (m === 'off') {
+  function readAura() {
+    const info = typeof auraInfo === 'function' ? auraInfo() : null;
+    if (!info) { aura.to = 0; if (!aura.toRgb) aura.toRgb = cssRgb('--good'); aura.on = !!aura.rgb; return; }
+    aura.on = true;
+    aura.to = Math.max(0, info.level);
+    aura.toRgb = cssRgb(info.cls === 'good' ? '--good' : info.cls === 'over' ? '--stop' : '--warn');
+  }
+
+  let applying = null;
+  function apply() {
+    if (applying) return applying;
+    applying = (async () => {
+      const m = mode();
+      if (m === 'off') { stop(); if (canvas) canvas.hidden = true; return; }
+      if (!canvas) {
+        canvas = document.createElement('canvas');
+        canvas.id = 'bgCanvas';
+        canvas.setAttribute('aria-hidden', 'true');
+        document.body.prepend(canvas);
+        ctx = canvas.getContext('2d');
+        resize();
+      }
+      canvas.hidden = false;
+      const s = `${dark()}|${pickGlyphs().map((g) => g.icon + g.color).join(',')}`;
+      if (s !== sig) {
+        sig = s;
+        await buildSprites();
+        seed();
+      }
+      readAura();
+      if (aura.rgb === null && aura.toRgb && aura.on) { aura.rgb = aura.toRgb.slice(); aura.level = aura.to; }
       stop();
-      if (canvas) canvas.hidden = true;
-      return;
-    }
-    if (!canvas) {
-      canvas = document.createElement('canvas');
-      canvas.id = 'bgCanvas';
-      canvas.setAttribute('aria-hidden', 'true');
-      document.body.prepend(canvas);
-      ctx = canvas.getContext('2d');
-      resize();
-    }
-    canvas.hidden = false;
+      frame(performance.now(), 0, 0);
+      start();
+    })().finally(() => { applying = null; });
+    return applying;
+  }
+
+  // Called after every render: new day, new numbers, new stars or theme.
+  function sync() {
+    if (!canvas || mode() === 'off') return;
     const s = `${dark()}|${pickGlyphs().map((g) => g.icon + g.color).join(',')}`;
-    if (s !== sig || !parts.length) {
-      sig = s;
-      await buildSprites();
-      if (!glyphs.length) return;
-      seed();
-    }
-    stop();
-    frame(performance.now(), 0);
-    if (m === 'moving') start();
+    if (s !== sig) { apply(); return; }
+    readAura();
+    if (!auraSettled()) start();
   }
 
   function pop(tagName) {
@@ -206,7 +312,6 @@
     const tag = (state.tags || []).find((t) => t.name === tagName);
     let g = tag && glyphs.find((x) => x.name === tag.name);
     if (!g && tag) {
-      // Not a starred tag: borrow the colour rule, and fall back to a symbol we already have.
       const c = pal[hash(tag.name) % pal.length];
       g = glyphs.find((x) => x.icon === tag.icon && x.color === c) || glyphs[hash(tag.name) % glyphs.length];
     }
@@ -216,14 +321,24 @@
     const p = newPart(2, false);
     p.g = g; p.x = r.left + r.width / 2; p.rot = 0;
     pops.push({ p, x: p.x, y0: r.top, start: performance.now() });
+    pulse = Math.min(1.5, pulse + 0.5);
     start();
   }
 
-  window.CalBg = { apply, pop, sync: () => { if (canvas && mode() !== 'off') { const s = `${dark()}|${pickGlyphs().map((g) => g.icon + g.color).join(',')}`; if (s !== sig) apply(); } } };
+  window.CalBg = { apply, pop, sync, _aura: aura };
 
-  window.addEventListener('resize', () => { resize(); if (canvas && mode() !== 'off') { frame(performance.now(), 0); } });
+  ['todayPage', 'progressPage'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('scroll', () => { scrollY = el.scrollTop; redraw(); }, { passive: true });
+  });
+  // A page switch starts from that page's own scroll.
+  new MutationObserver(() => {
+    const el = ['todayPage', 'progressPage'].map((id) => document.getElementById(id)).find((x) => x && !x.hidden);
+    scrollY = el ? el.scrollTop : 0;
+  }).observe(document.getElementById('todayPage'), { attributes: true, attributeFilter: ['hidden'] });
+  window.addEventListener('resize', () => { resize(); redraw(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); else apply(); });
-  reduce.addEventListener && reduce.addEventListener('change', apply);
+  if (reduce.addEventListener) reduce.addEventListener('change', apply);
   new MutationObserver(() => apply()).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class'] });
   apply();
 })();

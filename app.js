@@ -343,7 +343,7 @@ function migrate(raw) {
     const old = Number.isFinite(s.settings.target) && s.settings.target > 0 ? s.settings.target : null;
     s.settings.targets = { eaten: { mode: old ? 'manual' : 'off', manual: old } };
   }
-  for (const k of ['eaten', 'burned', 'water']) {
+  for (const k of ['eaten', 'burned', 'water', 'net']) {
     const x = s.settings.targets[k];
     s.settings.targets[k] = { mode: 'off', manual: null, dyn: null, dynAt: 0, dynDays: 0, ...(x && typeof x === 'object' ? x : {}) };
     if (!['off', 'manual', 'dynamic'].includes(s.settings.targets[k].mode)) s.settings.targets[k].mode = 'off';
@@ -490,6 +490,12 @@ function render() {
     meter.hidden = true;
   }
   $('netHint').hidden = burned != null;
+  const nGoal = targetOf('net');
+  $('netGoal').hidden = nGoal == null || burned == null;
+  if (nGoal != null && burned != null) {
+    $('netGoal').textContent = t('target {n}', { n: nGoal ? `−${fmtInt(nGoal)}` : '0' });
+    $('netGoal').className = 'metric-sub tnum' + (netHit(eaten - burned, nGoal) ? ' good' : '');
+  }
   const bGoal = targetOf('burned');
   $('burnGoal').hidden = !bGoal;
   if (bGoal) {
@@ -1233,6 +1239,12 @@ function openNum(mode, date = selected) {
     i.inputMode = 'numeric';
     i.placeholder = '3000';
     i.value = state.settings.targets.burned.manual ? String(state.settings.targets.burned.manual) : '';
+  } else if (mode === 't-net') {
+    $('numTitle').textContent = t('Net target');
+    $('numHint').textContent = t('The deficit you aim for each day: how many kcal under what you burn. 550 is about 0.5 kg a week. Clear it to turn it off.');
+    i.inputMode = 'numeric';
+    i.placeholder = '550';
+    i.value = state.settings.targets.net.manual != null ? String(state.settings.targets.net.manual) : '';
   } else if (mode === 't-water') {
     $('numTitle').textContent = t('Water target');
     $('numHint').textContent = t('Glasses of water a day. Clear it to turn it off.');
@@ -1296,6 +1308,12 @@ $('numForm').addEventListener('submit', (e) => {
     save(); closeSheet(); afterNum();
     return;
   }
+  if (numMode === 't-net') {
+    if (!/^\d+$/.test(raw) || n > 3000) return err(t('A whole number from 0 to 3,000, please.'));
+    Object.assign(state.settings.targets.net, { manual: n, mode: 'manual' });
+    save(); closeSheet(); afterNum();
+    return;
+  }
   if (numMode === 't-water') {
     if (!/^\d+$/.test(raw) || n < 1 || n > 40) return err(t('A whole number from 1 to 40, please.'));
     Object.assign(state.settings.targets.water, { manual: n, mode: 'manual' });
@@ -1305,6 +1323,7 @@ $('numForm').addEventListener('submit', (e) => {
   if (numMode === 'goal') {
     if (!Number.isFinite(n) || n < 30 || n > 300) return err(t('Weight in kg, e.g. 84.6'));
     state.settings.goal.weight = Math.round(n * 10) / 10;
+    refreshDynamic(true, 'net');
     save(); closeSheet(); afterNum();
     return;
   }
@@ -1547,6 +1566,7 @@ function renderProgress() {
   drawNet(data);
   drawWeight(data);
   drawWater(data);
+  if (window.CalBg) CalBg.sync();
 }
 
 /* ---------- Streak ----------
@@ -1654,6 +1674,8 @@ function drawNet(data, host = $('chartNet'), out = $('readNet')) {
   const lim = niceMax(Math.max(500, ...vals.map((v) => Math.abs(v))));
   const f = chartFrame(host, data, 130, -lim, lim, [-lim, 0, lim], (t) => (t === 0 ? '0' : `${t > 0 ? '+' : '−'}${Math.abs(t) >= 1000 ? `${Math.abs(t) / 1000}k` : Math.abs(t)}`));
   f.s.querySelectorAll('line.grid')[1].setAttribute('class', 'grid zero');
+  const nT = targetOf('net');
+  if (nT) f.s.append(svg('line', { x1: f.padL, x2: f.W - 6, y1: f.y(-nT), y2: f.y(-nT), class: 'target-line' }));
   const bw = Math.max(2, Math.min(14, f.step - 2));
   data.forEach((d, i) => {
     if (d.net == null) return;
@@ -1739,10 +1761,15 @@ function goalEstimate() {
 function renderRangeTarget(data) {
   const card = $('targetCard');
   const goal = targetOf('eaten');
-  const bT = targetOf('burned'); const wT = targetOf('water');
-  card.hidden = !goal && !bT && !wT;
+  const bT = targetOf('burned'); const wT = targetOf('water'); const nT = targetOf('net');
+  card.hidden = !goal && !bT && !wT && nT == null;
   if (card.hidden) return;
   const hits = [];
+  if (nT != null) {
+    const nd = data.filter((d) => d.net != null);
+    hits.push(el('div', { class: 'hit-row' }, el('span', { class: 'label' }, el('i', { class: 'key key-good' }), t('Net target {n}', { n: nT ? `−${fmtInt(nT)}` : '0' })),
+      el('span', { class: 'tnum' }, nd.length ? t('hit on {n} of {d} days', { n: nd.filter((d) => netHit(d.net, nT)).length, d: nd.length }) : t('needs burned'))));
+  }
   if (bT) {
     const bd = data.filter((d) => d.burned != null);
     hits.push(el('div', { class: 'hit-row' }, el('span', { class: 'label' }, el('i', { class: 'key key-burned' }), t('Burn target {n}', { n: fmtInt(bT) })),
@@ -2278,7 +2305,7 @@ if ('serviceWorker' in navigator) {
    The plan behind it: burn what you usually burn, eat that minus the deficit your pace needs
    (pace kg a week × 7,700 kcal ÷ 7). Eating never goes under 1,200; then the burn goes up instead.
    All local, all from your numbers. A rough guide, not medical advice. */
-const TARGET_KEYS = ['eaten', 'burned', 'water'];
+const TARGET_KEYS = ['eaten', 'burned', 'water', 'net'];
 const PACES = [0.25, 0.5, 0.75, 1];
 const PLAN_MILESTONES = [7, 30, 90, 180, 365];
 const EAT_FLOOR = 1200;
@@ -2286,6 +2313,9 @@ const DYN_MAX_DAYS = 90;
 const DYN_EVERY_MS = 30 * 86400000;
 const round50 = (n) => Math.round(n / 50) * 50;
 
+// Net target text: a deficit of 550 shows as "−550 kcal", a deficit of 0 as "0 kcal (maintenance)".
+function netTargetText(v) { return v ? `−${fmtInt(v)} kcal` : t('0 kcal (maintenance)'); }
+const netHit = (net, def) => net <= -def;
 function targetOf(k) {
   const x = state.settings.targets[k];
   return x.mode === 'manual' ? x.manual : x.mode === 'dynamic' ? x.dyn : null;
@@ -2338,7 +2368,16 @@ function planFrom(av) {
   return { eat, burn, deficit, toLose, raised, av };
 }
 
+// v9d: the Net target is a daily deficit. Dynamic = what your pace needs (pace × 7,700 / 7, to the
+// nearest 50), or 0 (stay at maintenance) once you're at your goal weight.
+function netDeficitFromGoal() {
+  const { weight, pace } = state.settings.goal;
+  const now = currentWeight();
+  if (now != null && now <= weight) return 0;
+  return round50((pace * KCAL_PER_KG) / 7);
+}
 function dynamicValue(k, span) {
+  if (k === 'net') return netDeficitFromGoal();
   if (span < 1) return null;
   const av = recentAverages(span);
   if (k === 'water') return av.nWater >= 3 ? Math.max(1, Math.ceil(av.water)) : null;
@@ -2492,15 +2531,15 @@ function renderTargetsPane() {
   radioGroup(goalBlock.querySelector('#paceSeg'), PACES.map((v) => ({ value: v, label: String(v) })), goal.pace, (v) => {
     goal.pace = v; save(); refreshDynamic(true); renderTargetsPane(); render();
   });
-  const names = { eaten: t('Eat up to'), burned: t('Burn at least'), water: t('Water') };
-  const unit = (k, v) => (k === 'water' ? t(v === 1 ? '1 glass' : '{n} glasses', { n: v }) : `${fmtInt(v)} kcal`);
+  const names = { eaten: t('Eat up to'), burned: t('Burn at least'), water: t('Water'), net: t('Net: a deficit of') };
+  const unit = (k, v) => (k === 'water' ? t(v === 1 ? '1 glass' : '{n} glasses', { n: v }) : k === 'net' ? netTargetText(v) : `${fmtInt(v)} kcal`);
   const blocks = TARGET_KEYS.map((k) => {
     const x = state.settings.targets[k];
     const card = el('div', { class: 'set-card' },
       el('div', { class: 'set-label' }, names[k]),
       el('div', { class: 'segmented three small', role: 'radiogroup', 'aria-label': names[k] }));
     radioGroup(card.querySelector('.segmented'), [['off', 'Off'], ['manual', 'Manual'], ['dynamic', 'Dynamic']].map(([v, l]) => ({ value: v, label: t(l) })), x.mode, (v) => {
-      if (v === 'manual' && !x.manual) { openNum('t-' + k); return; }
+      if (v === 'manual' && (x.manual == null || (k !== 'net' && !x.manual))) { openNum('t-' + k); return; }
       x.mode = v;
       if (v === 'dynamic') refreshDynamic(true, k);
       save(); renderTargetsPane(); render();
@@ -2508,7 +2547,9 @@ function renderTargetsPane() {
     if (x.mode === 'manual') card.append(row(t('Target'), unit(k, x.manual), () => openNum('t-' + k)));
     if (x.mode === 'dynamic') {
       const val = x.dyn != null ? unit(k, x.dyn) : t('Not enough data yet');
-      const note = x.dyn != null
+      const note = k === 'net'
+        ? (x.dyn ? t('From your pace: {p} kg a week toward {g} kg', { p: String(state.settings.goal.pace), g: fmtNum1(state.settings.goal.weight) }) : t('You’re at your goal weight: stay at maintenance.'))
+        : x.dyn != null
         ? t('From your last {n} days · updated {date}', { n: x.dynDays, date: new Date(x.dynAt).toLocaleDateString(LOCALE, { month: 'short', day: 'numeric' }) })
         : t('Needs at least 3 days with this logged.');
       card.append(el('div', { class: 'dyn-row' },
@@ -2516,7 +2557,7 @@ function renderTargetsPane() {
         el('button', { type: 'button', class: 'refresh-btn', 'aria-label': t('Refresh from your recent days'), onclick: (ev) => {
           const b = ev.currentTarget; b.classList.remove('spin'); void b.offsetWidth; b.classList.add('spin');
           const span = refreshDynamic(true, k); renderTargetsPane(); render();
-          toast(state.settings.targets[k].dyn != null ? t('Updated from your last {n} days.', { n: span }) : t('Not enough data yet'));
+          toast(k === 'net' ? t('Updated from your goal and pace.') : state.settings.targets[k].dyn != null ? t('Updated from your last {n} days.', { n: span }) : t('Not enough data yet'));
         } }, icon('repeat', 20))));
     }
     return card;
@@ -2664,6 +2705,11 @@ const STAT_VIEWS = {
           [t('Longest deficit run'), ddDays(longest), t('days in a row in green')],
           [t('Best day'), fmtSigned(best.net), ddShortDay(best), netClass(best.net)],
           [t('Hardest day'), fmtSigned(worst.net), ddShortDay(worst), netClass(worst.net)],
+          ...(targetOf('net') != null ? (() => {
+            const nT = targetOf('net'); const hit = days.filter((d) => netHit(d.net, nT)).length; const gap = a + nT;
+            return [[t('Target hit'), `${hit}/${days.length}`, t('days at {n} or lower', { n: nT ? `−${fmtInt(nT)}` : '0' }), hit === days.length ? 'good' : ''],
+              [t('Vs target'), gap <= 0 ? t('On target') : `+${fmtInt(gap)}`, gap <= 0 ? t('on average') : t('kcal a day short of it'), gap <= 0 ? 'good' : 'warn']];
+          })() : []),
         ]),
         ddBars(t('Your days'), [
           { label: t('Deficit'), v: count('good'), color: 'var(--good)', text: ddDays(count('good')) },
@@ -2709,6 +2755,23 @@ window.addEventListener('resize', () => { if (statKind && topSheet() === $('stat
 
 /* v9b: on Progress the flame turns into a calendar with today's date; tap it to go back to Today. */
 $('todayBtn').addEventListener('click', () => goPage('today'));
+
+/* v9d: what the background aura shows. On Today: the selected day's eaten against its burned (or,
+   before burned is in, your recent average burned). On Progress: the range's averages. */
+function auraInfo() {
+  let eaten; let ref;
+  if (page === 'progress') {
+    const d = progressData(progDays).filter((x) => x.net != null);
+    if (!d.length) return null;
+    eaten = d.reduce((a, x) => a + x.eaten, 0) / d.length;
+    ref = d.reduce((a, x) => a + x.burned, 0) / d.length;
+  } else {
+    eaten = eatenOn(selected);
+    ref = state.dailyBurned[selected] ?? recentAverages(14).burn;
+  }
+  if (!ref) return null;
+  return { level: Math.min(1.15, eaten / ref), cls: netClass(eaten - ref) };
+}
 
 /* ---------- Go ---------- */
 

@@ -968,3 +968,7 @@ html.night[data-theme="dark"] { --stop: #D9534C; }
 
 /* Floating-symbols background (background.js) */
 #bgCanvas { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+
+/* ---------- v9d ---------- */
+.chart .target-line { stroke: var(--good); stroke-width: 1.5; stroke-dasharray: 4 4; opacity: .8; }
+#netGoal.good { color: var(--good); }
