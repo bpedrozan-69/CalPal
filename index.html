@@ -97,6 +97,12 @@
           <span id="weightMeta" class="weight-meta"></span>
           <span class="chev" data-icon="chevRight" data-size="14"></span>
         </button>
+        <div id="waterRow" class="water-row">
+          <span class="label">Water</span>
+          <span id="waterVal" class="water-val tnum"></span>
+          <button id="waterMinus" type="button" class="water-btn" aria-label="One glass less">&minus;</button>
+          <button id="waterPlus" type="button" class="water-btn plus" aria-label="One more glass"><span data-icon="droplet" data-size="18"></span>+1</button>
+        </div>
       </section>
       <div id="feed" class="feed" aria-live="polite"></div>
     </main>
@@ -169,7 +175,8 @@
           <input id="restoreInput" type="file" accept="application/json,.json" hidden>
         </label>
         <button id="openPresets" type="button" class="tool" style="--tint:#F07AB0"><span class="tool-ico" data-icon="bookmark"></span>Presets</button>
-        <button id="openSearch" type="button" class="tool wide" style="--tint:#7FB3E0"><span class="tool-ico" data-icon="search"></span>Search past entries</button>
+        <button id="openSearch" type="button" class="tool" style="--tint:#7FB3E0"><span class="tool-ico" data-icon="search"></span>Search</button>
+        <button id="openPast" type="button" class="tool" style="--tint:#C9772B"><span class="tool-ico" data-icon="today"></span>Past days</button>
         <button id="openTags" type="button" class="tool wide" style="--tint:#A48BF5"><span class="tool-ico" data-icon="tag"></span>Tags<span id="tagsPreview" class="tags-preview" aria-hidden="true"></span></button>
       </div>
 
@@ -202,6 +209,10 @@
         <input id="burnNudgeToggle" type="checkbox">
       </label>
 
+      <div class="drawer-links">
+        <button id="tourBtn" type="button" class="link-chip"><span data-icon="compass" data-size="16"></span>Take the tour</button>
+        <a href="./about.html" class="link-chip"><span data-icon="shield" data-size="16"></span>Privacy &amp; terms</a>
+      </div>
       <p id="storageInfo" class="hint small"></p>
     </nav>
   </div>
@@ -214,6 +225,10 @@
       <div class="sheet-head">
         <h2 id="logTitle">Log</h2>
         <button type="button" class="close-x" data-close aria-label="Close" data-icon="close" data-size="29"></button>
+      </div>
+      <div id="favBox" class="fav-box" hidden>
+        <div class="step-label">Favourites</div>
+        <div id="favChips" class="fav-grid"></div>
       </div>
       <div class="step-label" id="todLabel">When</div>
       <div id="todPills" class="pill-grid" role="radiogroup" aria-label="Time of day"></div>
@@ -286,9 +301,29 @@
         <h2>Presets</h2>
         <button type="button" class="close-x" data-close aria-label="Close" data-icon="close" data-size="29"></button>
       </div>
-      <p class="hint">Tick “Save this item as a preset” when you log. Suggestions also learn from what you log most.</p>
+      <p class="hint">Tick “Save this item as a preset” when you log. Star up to 5 as favourites: they sit at the top of the log sheet.</p>
       <ul id="presetList" class="preset-list"></ul>
     </div>
+  </div>
+
+  <!-- Past days: burned + weight for many days at once -->
+  <div id="pastSheet" class="sheet" hidden>
+    <div class="sheet-backdrop" data-close></div>
+    <form id="pastForm" class="sheet-panel" novalidate>
+      <div class="grabber" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <h2>Burned &amp; weight</h2>
+        <button type="button" class="close-x" data-close aria-label="Close" data-icon="close" data-size="29"></button>
+      </div>
+      <p class="hint">Fill in or fix past days. Leave a box empty to clear it.</p>
+      <div class="past-head"><span></span><span class="label">Burned</span><span class="label">Weight</span></div>
+      <div id="pastList" class="past-list"></div>
+      <button id="pastMore" type="button" class="add-item">Show 14 more days</button>
+      <div id="pastError" class="error" hidden></div>
+      <div class="sheet-actions">
+        <button type="submit" class="primary">Save</button>
+      </div>
+    </form>
   </div>
 
   <!-- Search sheet -->
@@ -351,5 +386,6 @@
 
   <script src="./i18n.js"></script>
   <script src="./app.js"></script>
+  <script src="./tour.js"></script>
 </body>
 </html>

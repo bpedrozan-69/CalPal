@@ -221,6 +221,8 @@ const ICON_PATHS = {
   layers: '<path d="m12 3.5 8.5 4.5-8.5 4.5-8.5-4.5z"/><path d="m3.5 12 8.5 4.5 8.5-4.5M3.5 16l8.5 4.5 8.5-4.5"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/>',
+  compass: '<circle cx="12" cy="12" r="8.5"/><path d="m15.2 8.8-2 4.4-4.4 2 2-4.4z"/>',
+  shield: '<path d="M12 3.5 19 6v5.5c0 4.3-3 7.6-7 9-4-1.4-7-4.7-7-9V6z"/><path d="m9 12 2 2 4-4"/>',
   repeat: '<path d="M4.5 11V9.5a3 3 0 0 1 3-3h11M15.5 3.5l3 3-3 3"/><path d="M19.5 13v1.5a3 3 0 0 1-3 3h-11M8.5 20.5l-3-3 3-3"/>',
 };
 // Icons a custom tag can use (everything above the UI block).
@@ -244,6 +246,7 @@ function freshState() {
     entries: [],
     dailyBurned: {},
     weights: {},
+    water: {}, // glasses of water per day (v8). Not calories.
     exercise: {}, // reserved: { "YYYY-MM-DD": [{ type, minutes, kcal }] } — no UI yet
     presets: DEFAULT_PRESETS.map((p) => ({ ...p })),
     tags: DEFAULT_TAGS.map((t) => ({ ...t })),
@@ -329,6 +332,8 @@ function migrate(raw) {
   s.entries = s.entries.filter((e) => e && /^\d{4}-\d{2}-\d{2}$/.test(e.date) && Number.isFinite(+e.calories))
     .map((e) => ({ ...e, id: e.id || uid(), calories: Math.round(+e.calories), name: String(e.name || '') }));
   s.settings = { theme: 'system', multiTime: false, burnNudge: true, lang: 'en', target: null, ...(s.settings || {}) };
+  if (!s.water || typeof s.water !== 'object') s.water = {};
+  if (!s.meta || typeof s.meta !== 'object') s.meta = { createdAt: Date.now() }; // a hand-edited or partial file must not break the app
   if (!Array.isArray(s.tags) || !s.tags.length) s.tags = DEFAULT_TAGS.map((t) => ({ ...t }));
   return s;
 }
@@ -380,7 +385,7 @@ function el(tag, attrs = {}, ...kids) {
 
 const entriesFor = (iso) => state.entries.filter((e) => e.date === iso);
 const eatenOn = (iso) => entriesFor(iso).reduce((a, e) => a + e.calories, 0);
-const hasData = (iso) => state.entries.some((e) => e.date === iso) || iso in state.dailyBurned || iso in state.weights;
+const hasData = (iso) => state.entries.some((e) => e.date === iso) || iso in state.dailyBurned || iso in state.weights || (state.water[iso] || 0) > 0;
 
 // Green only means a real deficit; amber means near maintenance or a surplus.
 // Green only means a real deficit; amber means near maintenance or a surplus.
@@ -461,12 +466,28 @@ function render() {
 
   renderTarget(eaten);
   renderWeight();
+  renderWater();
   renderFeed();
   renderStrip();
   renderBanner();
   renderCheckin();
   requestAnimationFrame(onPageScroll);
 }
+
+// Water: just glasses. Tap +1; it never touches calories.
+function renderWater() {
+  const n = state.water[selected] || 0;
+  $('waterVal').textContent = t(n === 1 ? '1 glass' : '{n} glasses', { n });
+  $('waterVal').classList.toggle('muted', !n);
+  $('waterMinus').disabled = !n;
+}
+function addWater(d) {
+  const n = Math.max(0, Math.min(40, (state.water[selected] || 0) + d));
+  if (n) state.water[selected] = n; else delete state.water[selected];
+  save(); renderWater(); renderStrip();
+}
+$('waterPlus').addEventListener('click', () => addWater(1));
+$('waterMinus').addEventListener('click', () => addWater(-1));
 
 // Daily target: a second bar under the balance, filled by what you've eaten, with what's left.
 function renderTarget(eaten) {
@@ -972,7 +993,7 @@ function openLog(entry = null) {
   $('logTitle').textContent = entry ? t('Edit entry') : t('Log · {day}', { day: daysBetween(selected, logicalToday()) === 0 ? t('Today') : fmtDay(selected, { month: 'short', day: 'numeric' }) });
   $('deleteEntryBtn').hidden = !entry;
   $('logError').hidden = true;
-  renderTod(); renderItems(); renderCats(); renderSuggestions(); renderRepeat();
+  renderTod(); renderItems(); renderCats(); renderSuggestions(); renderRepeat(); renderFavs();
   openSheet('logSheet');
   $('logForm').scrollTop = 0;
 }
@@ -1187,7 +1208,12 @@ $('openPresets').addEventListener('click', () => { renderPresets(); openSheet('p
 function renderPresets() {
   const ul = $('presetList');
   ul.replaceChildren(...state.presets.map((p, i) => el('li', {},
-    el('span', {}, p.name, el('br'), el('small', { class: 'muted' }, tagLabel(p.category))),
+    el('button', { type: 'button', class: 'pin' + (p.fav ? ' on' : ''), 'aria-pressed': p.fav ? 'true' : 'false',
+      'aria-label': t(p.fav ? 'Unstar {name}' : 'Star {name}', { name: p.name }), onclick: () => {
+        if (!p.fav && state.presets.filter((x) => x.fav).length >= MAX_FAVS) { toast(t('Up to {n} favourites. Unstar one first.', { n: MAX_FAVS })); return; }
+        p.fav = !p.fav; if (!p.fav) delete p.fav; save(); renderPresets();
+      } }, icon('star', 20)),
+    el('span', { class: 'preset-name' }, p.name, el('br'), el('small', { class: 'muted' }, tagLabel(p.category))),
     el('span', { class: 'tnum' }, fmtInt(p.calories)),
     el('button', { type: 'button', class: 'row-del', 'aria-label': t('Remove preset {name}', { name: p.name }), onclick: () => {
       const [gone] = state.presets.splice(i, 1);
@@ -1196,6 +1222,76 @@ function renderPresets() {
     } }, icon('close', 18)))));
   if (!state.presets.length) ul.append(el('li', { class: 'muted' }, t('No presets.')));
 }
+
+// Favourites: up to 5 starred presets, as big buttons at the top of the log sheet. One tap fills the item.
+const MAX_FAVS = 5;
+function renderFavs() {
+  const favs = editing ? [] : state.presets.filter((p) => p.fav).slice(0, MAX_FAVS);
+  $('favBox').hidden = !favs.length;
+  $('favChips').replaceChildren(...favs.map((p) => el('button', { type: 'button', class: 'fav-btn', onclick: () => {
+    const it = activeItem();
+    it.name = p.name; it.kcal = String(p.calories);
+    if (state.tags.some((x) => x.name === p.category)) it.cat = p.category;
+    $('logError').hidden = true;
+    renderItems(); renderCats(); renderSuggestions();
+  } }, tagTile(p.category, 'row-ico mini', 16), el('span', { class: 'fav-name' }, p.name), el('span', { class: 'tnum muted' }, fmtInt(p.calories)))));
+}
+
+/* ---------- Past days: burned + weight for many days at once ---------- */
+let pastDays = 14;
+function renderPast() {
+  const today = logicalToday();
+  const list = $('pastList');
+  const rows = [];
+  for (let i = 0; i < pastDays; i++) {
+    const d = addDays(today, -i);
+    const b = el('input', { class: 'field past-in', type: 'text', inputmode: 'numeric', placeholder: 'kcal', 'data-d': d, 'data-k': 'b',
+      value: state.dailyBurned[d] != null ? String(state.dailyBurned[d]) : '', 'aria-label': `${t('Burned')} ${fmtLong(d)}` });
+    const w = el('input', { class: 'field past-in', type: 'text', inputmode: 'decimal', placeholder: 'kg', 'data-d': d, 'data-k': 'w',
+      value: state.weights[d] != null ? fmtKg(state.weights[d]) : '', 'aria-label': `${t('Weight')} ${fmtLong(d)}` });
+    const label = i === 0 ? t('Today') : i === 1 ? t('Yesterday') : cap(fmtDay(d, { weekday: 'short', month: 'short', day: 'numeric' }));
+    rows.push(el('div', { class: 'past-row' }, el('span', { class: 'past-day' }, label), b, w));
+  }
+  list.replaceChildren(...rows);
+  $('pastError').hidden = true;
+}
+$('openPast').addEventListener('click', () => { pastDays = 14; renderPast(); openSheet('pastSheet', { stack: fromDrawer() }); $('pastForm').scrollTop = 0; });
+$('pastMore').addEventListener('click', () => {
+  // keep what was typed
+  const typed = [...$('pastList').querySelectorAll('input')].map((i) => [i.dataset.d + i.dataset.k, i.value]);
+  pastDays += 14; renderPast();
+  const m = new Map(typed);
+  $('pastList').querySelectorAll('input').forEach((i) => { if (m.has(i.dataset.d + i.dataset.k)) i.value = m.get(i.dataset.d + i.dataset.k); });
+});
+$('pastForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const inputs = [...$('pastList').querySelectorAll('input')];
+  let bad = null;
+  const burned = {}; const weights = {};
+  for (const i of inputs) {
+    const raw = i.value.trim().replace(',', '.');
+    i.classList.remove('bad');
+    if (raw === '') continue;
+    const n = Number(raw);
+    const okv = i.dataset.k === 'b' ? /^\d+$/.test(raw) && n <= 20000 : Number.isFinite(n) && n >= 20 && n <= 400;
+    if (!okv) { i.classList.add('bad'); bad = bad || i; continue; }
+    if (i.dataset.k === 'b') burned[i.dataset.d] = n; else weights[i.dataset.d] = Math.round(n * 10) / 10;
+  }
+  if (bad) { $('pastError').textContent = t('Check the highlighted boxes: whole kcal, weight in kg.'); $('pastError').hidden = false; bad.focus(); return; }
+  let changed = 0;
+  for (const i of inputs) {
+    const d = i.dataset.d;
+    if (i.dataset.k === 'b') {
+      const v = burned[d];
+      if (v !== state.dailyBurned[d]) { changed++; if (v == null) delete state.dailyBurned[d]; else state.dailyBurned[d] = v; }
+    } else {
+      const v = weights[d];
+      if (v !== state.weights[d]) { changed++; if (v == null) delete state.weights[d]; else state.weights[d] = v; }
+    }
+  }
+  save(); closeSheet(); render();
+  toast(changed ? t(changed === 1 ? 'Saved 1 change' : 'Saved {n} changes', { n: changed }) : t('Nothing changed'));
+});
 
 /* ---------- Tags sheet + new tag editor ---------- */
 
@@ -1778,6 +1874,9 @@ $('restoreInput').addEventListener('change', async (e) => {
 $('restoreCancel').addEventListener('click', () => { pendingRestore = null; $('restoreConfirm').hidden = true; });
 $('restoreGo').addEventListener('click', () => {
   if (!pendingRestore) return;
+  // Safety copy first: if the backup was the wrong one, Undo (or the copy kept in storage) brings this back.
+  const before = JSON.stringify(state);
+  try { localStorage.setItem(`${STORE_KEY}-before-restore`, before); } catch (_) { /* full: Undo below still works this session */ }
   state = pendingRestore;
   state.meta.lastBackupAt = Date.now(); // it just came from a backup file
   pendingRestore = null;
@@ -1785,7 +1884,11 @@ $('restoreGo').addEventListener('click', () => {
   closeSheet(true);
   selected = logicalToday();
   render();
-  toast(t('Restored {n} entries', { n: state.entries.length }));
+  toast(t('Restored {n} entries', { n: state.entries.length }), t('Undo'), () => {
+    state = migrate(JSON.parse(before));
+    save(); selected = logicalToday(); render();
+    toast(t('Back to your data from before the restore.'));
+  });
 });
 
 /* ---------- Export ---------- */
@@ -1810,7 +1913,7 @@ function buildDays(days, end) {
       BUCKETS.findIndex((x) => x.name === a.timeOfDay) - BUCKETS.findIndex((x) => x.name === b.timeOfDay) || a.createdAt - b.createdAt);
     const eaten = items.reduce((s, e) => s + e.calories, 0);
     const burned = state.dailyBurned[date];
-    return { date, items, eaten, burned, net: burned != null ? eaten - burned : null, weight: state.weights[date] };
+    return { date, items, eaten, burned, net: burned != null ? eaten - burned : null, weight: state.weights[date], water: state.water[date] || 0 };
   });
 }
 
@@ -1848,6 +1951,7 @@ function buildTxt(days, end) {
     s.push(d.burned != null ? `Burned ${fmtInt(d.burned)} kcal` : 'Burned: not entered');
     if (d.net != null) s.push(`Net: ${fmtSignedAscii(d.net)} kcal`);
     if (d.weight != null) s.push(`Weight ${fmtKg(d.weight)} kg`);
+    if (d.water) s.push(`Water ${d.water} glass${d.water === 1 ? '' : 'es'}`);
     lines.push(`Summary: ${s.join(' | ')}`);
     for (const e of d.items) lines.push(`- [${e.timeOfDay}] ${nameWithQty(e)} | ${e.category} | ${fmtInt(e.calories)} kcal`);
   }
@@ -1859,11 +1963,13 @@ const csvCell = (v) => {
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 function buildCsv(days) {
-  const rows = [['Date', 'TimeOfDay', 'ItemName', 'Category', 'CaloriesEaten', 'DailyBurnedTotal', 'WeightKg']];
+  // WaterGlasses (v8) is added at the end so the older columns keep their places.
+  const rows = [['Date', 'TimeOfDay', 'ItemName', 'Category', 'CaloriesEaten', 'DailyBurnedTotal', 'WeightKg', 'WaterGlasses']];
   for (const d of buildDays(days)) {
     const w = d.weight != null ? fmtKg(d.weight) : '';
-    if (!d.items.length) rows.push([d.date, '', '', '', '', d.burned ?? '', w]);
-    for (const e of d.items) rows.push([d.date, e.timeOfDay, nameWithQty(e), e.category, e.calories, d.burned ?? '', w]);
+    const wg = d.water || '';
+    if (!d.items.length) rows.push([d.date, '', '', '', '', d.burned ?? '', w, wg]);
+    for (const e of d.items) rows.push([d.date, e.timeOfDay, nameWithQty(e), e.category, e.calories, d.burned ?? '', w, wg]);
   }
   return rows.map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
 }
@@ -1935,7 +2041,13 @@ $('saveCsv').addEventListener('click', async () => {
 $('datePicker').addEventListener('change', (e) => selectDate(e.target.value));
 $('logBtn').addEventListener('click', () => openLog());
 
+// Night: from 9 PM to 6 AM the coloured bars and dots are a little dimmer (dark theme only),
+// easier on the eyes in bed. Checked with the same timer as the date.
+const isNight = () => { const h = new Date().getHours(); return h >= 21 || h < 6; };
+function applyNight() { document.documentElement.classList.toggle('night', isNight()); }
+applyNight();
 function checkRollover() {
+  applyNight();
   const t = logicalToday();
   if (t !== shownToday) {
     if (selected === shownToday) selected = t; // follow "today" across midnight
@@ -1954,7 +2066,12 @@ function armMidnight() {
 }
 armMidnight();
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkRollover(); armMidnight(); swUpdate(); } });
-window.addEventListener('pageshow', () => { checkRollover(); armMidnight(); });
+window.addEventListener('pageshow', (e) => {
+  // Coming back from the About page (Safari's back-forward cache): re-read storage, in case
+  // "Delete all my data" ran there, so the old copy in memory is never saved back.
+  if (e.persisted) { state = load(); closeSheet(true); render(); }
+  checkRollover(); armMidnight();
+});
 window.addEventListener('focus', checkRollover);
 setInterval(checkRollover, 30000);
 
@@ -1989,6 +2106,7 @@ fixViewport();
 applyTheme();
 if (state.entries.length) askPersist();
 render();
+$('tourBtn').addEventListener('click', () => { closeSheet(true); if (page !== 'today') goPage('today'); setTimeout(() => window.startTour && startTour(), 380); });
 // Home-screen shortcut (long press on the icon, where the phone supports it): ./?action=log
 if (new URLSearchParams(location.search).get('action') === 'log') {
   history.replaceState(null, '', location.pathname);

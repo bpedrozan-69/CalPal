@@ -1,10 +1,12 @@
 /* Bump VERSION whenever any app file changes, so phones pick up the update. */
-const VERSION = 'kcal-v7c';
+const VERSION = 'kcal-v8';
 const FILES = [
   './',
   './index.html',
   './i18n.js',
   './app.js',
+  './tour.js',
+  './about.html',
   './styles.css',
   './manifest.json',
   './icons/icon-192.png',
@@ -31,13 +33,17 @@ self.addEventListener('activate', (event) => {
   })());
 });
 
-// Cache-first: the app works fully offline. Pages always get the cached index.html.
+// Cache-first: the app works fully offline. Pages get the cached index.html, except the
+// About & privacy page, which is its own file.
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
   event.respondWith((async () => {
     const cache = await caches.open(VERSION);
     if (req.mode === 'navigate') {
+      if (new URL(req.url).pathname.endsWith('/about.html')) {
+        return (await cache.match('./about.html')) || fetch(req);
+      }
       return (await cache.match('./index.html')) || fetch(req);
     }
     return (await cache.match(req, { ignoreSearch: true })) || fetch(req);

@@ -1,0 +1,129 @@
+/* CalPal — first-run tour. No library.
+   Steps are data: { sel, title, text }. A step whose element is missing or hidden is skipped.
+   A spotlight (one fixed box with a huge shadow) dims everything else; the card sits in the half
+   of the screen away from the target. Tap the dimmed area for Next. Runs once on a fresh install
+   (localStorage "tour-done"); "Take the tour" in the menu replays it. Uses t() from i18n.js. */
+(function () {
+  const DONE_KEY = 'tour-done';
+  const steps = () => [
+    { sel: '#logBtn', title: t('Log food or drink'), text: t('Tap here to add a meal or a drink: when, what, how many kcal and a tag. Your favourites sit at the top.') },
+    { sel: '#burnedBtn', title: t('Burned'), text: t('Copy the day’s burned total from Google Health / Fitbit. Days run midnight to midnight, like Google Health.') },
+    { sel: '.balance .metric:last-child', title: t('Net'), text: t('Net = eaten − burned. Green means a deficit; amber means near maintenance or over.') },
+    { sel: '.dates-row', title: t('Your days'), text: t('Tap a day to see it. Dots: green = deficit, amber = near or over, grey = logged without burned. Today has the bright outline.') },
+    { sel: '#shareBtn', title: t('Share with Gemini'), text: t('Send a day or a range to Gemini as text, or save a .txt / .csv file for your coach.') },
+    { sel: null, title: t('Add to Home Screen so iPhone keeps your data'),
+      text: standalone() ? t('You’re already using CalPal from the Home Screen, so iPhone keeps your data. Back up now and then from the menu.')
+        : t('1. In Safari, tap the Share button.\n2. Scroll down and tap “Add to Home Screen”.\n3. Tap Add, then open CalPal from its icon.') },
+  ];
+  const standalone = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+  const visible = (el) => { if (!el) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && !el.closest('[hidden]'); };
+  const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  let list = []; let i = 0; let ui = null; let target = null;
+
+  function build() {
+    const catcher = document.createElement('div');
+    catcher.className = 'tour-catcher';
+    catcher.addEventListener('click', () => go(1));
+    const spot = document.createElement('div');
+    spot.className = 'tour-spot';
+    const card = document.createElement('div');
+    card.className = 'tour-card';
+    card.setAttribute('role', 'dialog');
+    card.setAttribute('aria-modal', 'true');
+    card.setAttribute('aria-live', 'polite');
+    card.innerHTML = '<div class="tour-count tnum"></div><h2 class="tour-title"></h2><p class="tour-text"></p>'
+      + '<div class="tour-actions"><button type="button" class="ghost tour-skip"></button><span class="tour-gap"></span>'
+      + '<button type="button" class="ghost tour-back"></button><button type="button" class="primary tour-next"></button></div>';
+    card.querySelector('.tour-skip').addEventListener('click', end);
+    card.querySelector('.tour-back').addEventListener('click', () => go(-1));
+    card.querySelector('.tour-next').addEventListener('click', () => go(1));
+    document.body.append(catcher, spot, card);
+    if (calm()) document.documentElement.classList.add('tour-calm');
+    ui = { catcher, spot, card };
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    document.addEventListener('keydown', onKey);
+  }
+
+  function onKey(e) {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); end(); }
+    else if (e.key === 'ArrowRight') go(1);
+    else if (e.key === 'ArrowLeft') go(-1);
+  }
+
+  function show() {
+    const s = list[i];
+    target = s.sel ? document.querySelector(s.sel) : null;
+    if (target) target.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' });
+    const c = ui.card;
+    c.querySelector('.tour-count').textContent = `${i + 1} / ${list.length}`;
+    c.querySelector('.tour-title').textContent = s.title;
+    c.querySelector('.tour-text').textContent = s.text;
+    c.querySelector('.tour-skip').textContent = t('Skip');
+    c.querySelector('.tour-skip').hidden = i === list.length - 1;
+    c.querySelector('.tour-back').textContent = t('Back');
+    c.querySelector('.tour-back').hidden = i === 0;
+    c.querySelector('.tour-next').textContent = i === list.length - 1 ? t('Done') : t('Next');
+    place();
+    c.querySelector('.tour-next').focus({ preventScroll: true });
+  }
+
+  // Spotlight on the target; the card goes in the other half of the screen.
+  function place() {
+    if (!ui) return;
+    const { spot, card } = ui;
+    if (!target || !visible(target)) {
+      spot.classList.add('none');
+      card.classList.remove('at-top', 'at-bottom');
+      card.classList.add('at-middle');
+      return;
+    }
+    const r = target.getBoundingClientRect();
+    const pad = 6;
+    spot.classList.remove('none');
+    spot.style.left = `${r.left - pad}px`;
+    spot.style.top = `${r.top - pad}px`;
+    spot.style.width = `${r.width + pad * 2}px`;
+    spot.style.height = `${r.height + pad * 2}px`;
+    const below = r.top + r.height / 2 < window.innerHeight / 2;
+    card.classList.remove('at-middle');
+    card.classList.toggle('at-bottom', below);
+    card.classList.toggle('at-top', !below);
+  }
+
+  function go(d) {
+    const n = i + d;
+    if (n < 0) return;
+    if (n >= list.length) { end(); return; }
+    i = n;
+    show();
+  }
+
+  function end() {
+    try { localStorage.setItem(DONE_KEY, '1'); } catch (_) { /* private mode: it may show again */ }
+    if (!ui) return;
+    window.removeEventListener('resize', place);
+    window.removeEventListener('scroll', place, true);
+    document.removeEventListener('keydown', onKey);
+    ui.catcher.remove(); ui.spot.remove(); ui.card.remove();
+    ui = null; target = null;
+  }
+
+  window.startTour = function () {
+    if (ui) end();
+    list = steps().filter((s) => !s.sel || visible(document.querySelector(s.sel)));
+    if (!list.length) return;
+    i = 0;
+    build();
+    show();
+  };
+
+  // First launch only: a fresh install (nothing logged yet) that hasn't seen the tour.
+  let seen = '1';
+  try { seen = localStorage.getItem(DONE_KEY); } catch (_) { /* no storage: don't nag */ }
+  const fresh = typeof state === 'object' && state && !state.entries.length;
+  if (!seen && fresh && !new URLSearchParams(location.search).get('action')) {
+    window.addEventListener('load', () => setTimeout(() => { if (!document.querySelector('.sheet:not([hidden]), .drawer:not([hidden])')) window.startTour(); }, 600));
+  }
+}());
