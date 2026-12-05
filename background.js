@@ -1,10 +1,11 @@
-/* CalPal: the living background (v9c symbols, v9d aura and depth).
+/* CalPal: the living background (v9c symbols, v9d aura and depth, v9e thin symbols of the day's tags).
    One <canvas> fixed behind the app, two things on it:
    - The aura: four soft waves near the bottom, like a liquid level. It rises as you eat toward
      what you've burned: green in a deficit, amber near maintenance, red when you've eaten more than
      you burned (the same colours as Net). It follows the day you're looking at; on Progress it shows
      the range's averages. The waves slide slowly past each other.
-   - The symbols of your starred tags, each in its own fun colour, drifting upward in three layers.
+   - The symbols of the tags you logged on the day you're looking at, each in its own fun colour,
+     drifting upward in three layers (thin lines, lightly blurred).
      Scrolling moves the layers at different speeds, so the app gets a little depth.
    Everything stays faint (5–12%) and the cards are solid, so nothing shows behind the numbers.
    Everything moves slowly, except the moment you log something: its symbol rises from the Log
@@ -21,9 +22,9 @@
   const LIGHT = ['#E25F4F', '#E08A1E', '#5FA82E', '#2C93CF', '#8565EA', '#D9579A'];
   // far, middle, near. depth = how much the layer moves when you scroll.
   const LAYERS = [
-    { size: 24, alpha: 0.06, soft: 4, speed: 7, count: 4, depth: 0.04 },
-    { size: 34, alpha: 0.09, soft: 3, speed: 11, count: 4, depth: 0.09 },
-    { size: 46, alpha: 0.12, soft: 2, speed: 16, count: 4, depth: 0.16 },
+    { size: 24, alpha: 0.06, blur: 1.8, speed: 7, count: 4, depth: 0.04 },
+    { size: 34, alpha: 0.09, blur: 1.2, speed: 11, count: 4, depth: 0.09 },
+    { size: 46, alpha: 0.12, blur: 0.8, speed: 16, count: 4, depth: 0.16 },
   ];
   const FRAME_MS = 50; // 20 fps
   const touch = matchMedia('(pointer: coarse)').matches;
@@ -55,37 +56,43 @@
     return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
   };
 
+  // v9e: only the tags logged on the day you're looking at (none logged, no symbols).
   function pickGlyphs() {
-    const tags = (typeof state !== 'undefined' && state.tags) || [];
-    let list = tags.filter((t) => t.pinned);
-    if (!list.length) list = tags.slice(0, 6);
+    if (typeof state === 'undefined' || typeof entriesFor !== 'function') return [];
+    const names = [...new Set(entriesFor(selected).map((e) => e.category))];
     const pal = dark() ? DARK : LIGHT;
-    return list.slice(0, 10).map((t) => ({ icon: t.icon, color: pal[hash(t.name) % pal.length], name: t.name }));
+    return names.slice(0, 10).map((n) => {
+      const t = (typeof tagByName === 'function' && tagByName(n)) || { icon: 'utensils' };
+      return { icon: t.icon, color: pal[hash(n) % pal.length], name: n };
+    });
   }
 
   // Draw one icon in one colour at one layer's size, softened, into its own little canvas.
+  // v9e: thin lines (1.3, the app's own icons use 1.8 at a smaller size) and a light blur applied
+  // once here, so each symbol keeps its shape. No extra crisp copy on top.
   function makeSprite(g, li) {
     const L = LAYERS[li];
     const px = Math.round(L.size * dpr);
     const pad = Math.round(px * 0.25);
     const out = document.createElement('canvas');
     out.width = out.height = px + pad * 2;
-    const svgText = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="${px}" height="${px}" fill="none" stroke="${g.color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON_PATHS[g.icon] || ICON_PATHS.utensils}</svg>`;
+    const svgText = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="${px}" height="${px}" fill="none" stroke="${g.color}" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">${ICON_PATHS[g.icon] || ICON_PATHS.utensils}</svg>`;
     const img = new Image();
     return new Promise((resolve) => {
       img.onload = () => {
-        // Small first, then scaled up: a cheap blur that works in every browser.
-        const small = document.createElement('canvas');
-        const k = L.soft;
-        small.width = Math.max(4, Math.round(out.width / k)); small.height = small.width;
-        const sc = small.getContext('2d');
-        sc.imageSmoothingEnabled = true;
-        sc.drawImage(img, pad / k, pad / k, px / k, px / k);
         const oc = out.getContext('2d');
-        oc.imageSmoothingEnabled = true; oc.imageSmoothingQuality = 'high';
-        oc.drawImage(small, 0, 0, out.width, out.height);
-        // A crisper copy on top for the near layer, so it reads as a symbol, not a smudge.
-        if (li === 2) { oc.globalAlpha = 0.55; oc.drawImage(img, pad, pad, px, px); }
+        if ('filter' in oc) {
+          oc.filter = `blur(${L.blur * dpr}px)`;
+          oc.drawImage(img, pad, pad, px, px);
+        } else {
+          // Older browsers: small first, then scaled up, a cheap blur.
+          const small = document.createElement('canvas');
+          const k = 1 + L.blur;
+          small.width = Math.max(4, Math.round(out.width / k)); small.height = small.width;
+          small.getContext('2d').drawImage(img, pad / k, pad / k, px / k, px / k);
+          oc.imageSmoothingEnabled = true;
+          oc.drawImage(small, 0, 0, out.width, out.height);
+        }
         resolve(out);
       };
       img.onerror = () => resolve(null);
@@ -95,13 +102,12 @@
 
   async function buildSprites() {
     glyphs = pickGlyphs();
-    const next = {};
     const jobs = [];
     glyphs.forEach((g) => LAYERS.forEach((_, li) => {
-      jobs.push(makeSprite(g, li).then((c) => { if (c) next[`${g.icon}|${g.color}|${li}`] = c; }));
+      const key = `${g.icon}|${g.color}|${li}`;
+      if (!sprites[key]) jobs.push(makeSprite(g, li).then((c) => { if (c) sprites[key] = c; }));
     }));
     await Promise.all(jobs);
-    sprites = next;
   }
 
   function newPart(li, anywhere) {
@@ -117,16 +123,30 @@
     };
   }
   function seed() {
-    parts = [];
-    if (!glyphs.length) return;
-    LAYERS.forEach((L, li) => { for (let i = 0; i < L.count; i++) parts.push(newPart(li, true)); });
+    if (!glyphs.length) { parts = []; return; }
+    if (!parts.length) {
+      LAYERS.forEach((L, li) => { for (let i = 0; i < L.count; i++) parts.push(newPart(li, true)); });
+      return;
+    }
+    // A new day or a new log: symbols keep their place; ones whose tag isn't in the day take one that is.
+    const keys = new Set(glyphs.map((g) => g.icon + g.color));
+    parts.forEach((p, i) => { if (!keys.has(p.g.icon + p.g.color)) p.g = glyphs[i % glyphs.length]; });
   }
 
+  // Where the waves have faded to nothing: the top of the bottom bar on Today (nothing to fade
+  // into on Progress, which has no bar), less 15% of the screen.
+  let dockTop = null;
+  function measureDock() {
+    const d = document.getElementById('dock');
+    dockTop = d && !d.hidden ? d.getBoundingClientRect().top : null;
+  }
+  const fadeEnd = () => (dockTop != null ? dockTop : H) - H * 0.15;
   function resize() {
     if (!canvas) return;
     W = window.innerWidth; H = window.innerHeight;
     canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
     canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
+    measureDock();
   }
 
   function drawSprite(p, x, y, alpha, scale = 1) {
@@ -166,7 +186,9 @@
     ctx.scale(dpr, dpr);
     WAVES.forEach((w, i) => {
       const c = i % 2 ? b : a;
-      const g = ctx.createLinearGradient(0, base - 30, 0, H);
+      // v9e: fully faded a bit above the bottom bar (15% of the screen higher than before), so the
+      // glow melts into black instead of stopping in a line at the bar's edge.
+      const g = ctx.createLinearGradient(0, base - 30, 0, Math.max(base + 40, fadeEnd()));
       g.addColorStop(0, `rgba(${c},${(w.al * dim).toFixed(3)})`);
       g.addColorStop(1, `rgba(${c},0)`);
       ctx.fillStyle = g;
@@ -299,6 +321,7 @@
 
   // Called after every render: new day, new numbers, new stars or theme.
   function sync() {
+    measureDock();
     if (!canvas || mode() === 'off') return;
     const s = `${dark()}|${pickGlyphs().map((g) => g.icon + g.color).join(',')}`;
     if (s !== sig) { apply(); return; }
@@ -307,6 +330,8 @@
   }
 
   function pop(tagName) {
+    // The day's symbols may still be rebuilding after the save: pop once they're ready.
+    if (applying) { applying.then(() => pop(tagName)); return; }
     if (mode() === 'off' || !canvas || !glyphs.length) return;
     const pal = dark() ? DARK : LIGHT;
     const tag = (state.tags || []).find((t) => t.name === tagName);
@@ -325,7 +350,7 @@
     start();
   }
 
-  window.CalBg = { apply, pop, sync, _aura: aura };
+  window.CalBg = { apply, pop, sync, _aura: aura, _glyphs: () => glyphs.map((g) => g.name) };
 
   ['todayPage', 'progressPage'].forEach((id) => {
     const el = document.getElementById(id);
