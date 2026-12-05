@@ -4,19 +4,18 @@
 :root, [data-theme="dark"] {
   color-scheme: dark;
   --bg: #000000;
-  --surface: #111315;
-  --surface-2: #1A1D20;
-  --field: #1A1D20;
-  --line: #24282C;
-  --text: #F2F4F5;
-  --muted: #8A9199;
-  --btn: #F2F4F5;
-  --btn-ink: #0B0C0D;
+  --surface: #141312;
+  --surface-2: #1E1C1A;
+  --field: #1E1C1A;
+  --line: #2B2825;
+  --text: #F4F1EC;
+  --muted: #9B958C;
+  --btn: #EFE8DC;
+  --btn-ink: #17140F;
   --good: #34C46A;
   --warn: #F2A93B;
   --stop: #FF5A52;
-  --dock-bg: rgba(10, 11, 12, 0.78);
-  --dock-solid: #0A0B0C;
+  --dock-solid: #0B0A09;
   --backdrop: rgba(0, 0, 0, 0.6);
   --eaten: #3D8FD6;
   --burned: #C9772B;
@@ -24,20 +23,19 @@
 }
 [data-theme="light"] {
   color-scheme: light;
-  --bg: #F5F6F7;
-  --surface: #FFFFFF;
-  --surface-2: #EEF0F2;
-  --field: #EEF0F2;
-  --line: #E2E5E8;
-  --text: #0E1113;
-  --muted: #646C75;
-  --btn: #0E1113;
-  --btn-ink: #FFFFFF;
+  --bg: #F6F4F0;
+  --surface: #FFFEFC;
+  --surface-2: #EFECE6;
+  --field: #EFECE6;
+  --line: #E4DFD7;
+  --text: #1A1714;
+  --muted: #6E675E;
+  --btn: #1C1916;
+  --btn-ink: #FFFEFC;
   --good: #15803D;
   --warn: #B45309;
   --stop: #DC2626;
-  --dock-bg: rgba(245, 246, 247, 0.82);
-  --dock-solid: #F5F6F7;
+  --dock-solid: #F6F4F0;
   --backdrop: rgba(14, 17, 19, 0.35);
   --eaten: #2F7DC4;
   --burned: #B4651C;
@@ -99,7 +97,10 @@ input { caret-color: var(--text); }
   padding-left: var(--sl); padding-right: var(--sr);
 }
 
-.top { padding: calc(var(--st) + var(--head-extra)) 16px 6px; flex: none; }
+.top { padding: calc(var(--st) + var(--head-extra)) 16px 6px; flex: none; position: relative; z-index: 2; background: var(--bg); }
+/* A solid band at the very top edge. iOS 26 blurs the top ~40pt of a home-screen app unless the
+   element there is fixed, full width and one solid colour; this gives it one. */
+.edge-top { position: fixed; top: 0; left: 0; right: 0; height: calc(var(--st) + 8px); background: var(--bg); z-index: 1; }
 .title-row { display: flex; align-items: center; gap: 10px; }
 .title { flex: 1; min-width: 0; text-align: center; }
 h1 { font-family: var(--round); font-size: 21px; font-weight: 700; margin: 0; letter-spacing: -0.01em; }
@@ -219,9 +220,13 @@ h1 { font-family: var(--round); font-size: 21px; font-weight: 700; margin: 0; le
 .dock {
   position: absolute; left: 0; right: 0; bottom: 0; z-index: 5;
   padding: 8px calc(16px + var(--sr)) calc(var(--sb) + 8px) calc(16px + var(--sl));
-  background: var(--dock-bg);
-  -webkit-backdrop-filter: blur(20px) saturate(140%); backdrop-filter: blur(20px) saturate(140%);
-  border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
+  background: var(--dock-solid);
+}
+/* A faint fade above the dock, so a long list slips softly under it. The dock itself stays solid
+   (iOS 26 only skips its edge blur when the element at the screen edge is one solid colour). */
+.dock::before {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 34px; pointer-events: none;
+  background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--dock-solid) 88%, transparent));
 }
 .dates-row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
 .cal-btn {
@@ -277,7 +282,15 @@ h1 { font-family: var(--round); font-size: 21px; font-weight: 700; margin: 0; le
   overflow-y: auto; display: flex; flex-direction: column; gap: 14px;
   animation: slideIn 0.26s cubic-bezier(.2,.8,.2,1);
 }
-@keyframes slideIn { from { transform: translateX(-30px); opacity: 0.4; } }
+@keyframes slideIn { from { transform: translateX(-100%); } }
+@keyframes slideOut { to { transform: translateX(-100%); } }
+@keyframes down { to { transform: translateY(100%); } }
+@keyframes fadeOut { to { opacity: 0; } }
+/* Closing: the drawer slides back to the side, sheets drop down. Quick, but you see it go. */
+.drawer.closing, .sheet.closing { pointer-events: none; }
+.drawer.closing .drawer-panel { animation: slideOut 0.22s cubic-bezier(.4,0,1,1) forwards; }
+.sheet.closing .sheet-panel { animation: down 0.22s cubic-bezier(.4,0,1,1) forwards; }
+.drawer.closing .drawer-backdrop, .sheet.closing .sheet-backdrop { animation: fadeOut 0.22s ease-in forwards; }
 .drawer-head { display: flex; align-items: center; gap: 10px; }
 .drawer-head img { border-radius: 9px; }
 .drawer-head .brand { flex: 1; font-family: var(--round); font-size: 20px; font-weight: 700; }
@@ -332,7 +345,7 @@ h1 { font-family: var(--round); font-size: 21px; font-weight: 700; margin: 0; le
 }
 @keyframes up { from { transform: translateY(40px); opacity: 0.4; } to { transform: none; opacity: 1; } }
 @keyframes fade { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .sheet-panel, .sheet-backdrop, .drawer-panel, .drawer-backdrop { animation: none; } .row.snap { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .sheet-panel, .sheet-backdrop, .drawer-panel, .drawer-backdrop, .closing .sheet-panel, .closing .drawer-panel, .closing .sheet-backdrop, .closing .drawer-backdrop { animation: none !important; } .row.snap { transition: none; } }
 .grabber { width: 38px; height: 5px; border-radius: 3px; background: var(--line); margin: 2px auto 0; }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; }
 h2 { font-family: var(--round); font-size: 20px; margin: 0; font-weight: 700; }
@@ -366,7 +379,7 @@ h2 { font-family: var(--round); font-size: 20px; margin: 0; font-weight: 700; }
 .item .field { min-height: 44px; background: transparent; border: 0; padding: 0 6px; }
 .item .item-name { flex: 1; min-width: 0; }
 .item .item-kcal { flex: 0 0 68px; text-align: right; font-family: var(--round); font-weight: 700; font-variant-numeric: tabular-nums; }
-.item-type { border: 0; background: none; padding: 0; flex: none; }
+.item-tag { border: 0; background: none; padding: 0; flex: none; }
 .item-del { width: 34px; height: 34px; border: 0; background: none; color: var(--stop); display: grid; place-items: center; padding: 0; flex: none; }
 .add-item {
   display: flex; align-items: center; gap: 8px; min-height: var(--tap); padding: 0 10px;
@@ -427,12 +440,12 @@ h2 { font-family: var(--round); font-size: 20px; margin: 0; font-weight: 700; }
 }
 .export-actions { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
 
-.preset-list, .type-list { list-style: none; margin: 0; padding: 0; }
-.preset-list li, .type-list li { display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--line); min-height: 56px; }
+.preset-list, .tag-list { list-style: none; margin: 0; padding: 0; }
+.preset-list li, .tag-list li { display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--line); min-height: 56px; }
 .preset-list li > span:first-child { flex: 1; }
 .preset-list .tnum { color: var(--muted); }
-.type-name { flex: 1; font-weight: 550; }
-.type-name small { margin-left: 8px; font-size: 12px; color: var(--muted); font-weight: 400; }
+.tag-name { flex: 1; font-weight: 550; }
+.tag-name small { margin-left: 8px; font-size: 12px; color: var(--muted); font-weight: 400; }
 .pin { width: var(--tap); height: var(--tap); border: 0; background: none; color: var(--line); display: grid; place-items: center; padding: 0; }
 .pin.on { color: var(--warn); }
 .pin.on svg { fill: currentColor; }
@@ -442,7 +455,7 @@ h2 { font-family: var(--round); font-size: 20px; margin: 0; font-weight: 700; }
 }
 
 /* New type editor */
-.type-preview { display: flex; align-items: center; gap: 12px; }
+.tag-preview { display: flex; align-items: center; gap: 12px; }
 .swatches { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
 .swatch-btn { height: var(--tap); border-radius: 12px; border: 1px solid var(--line) !important; background: transparent !important; display: grid; place-items: center; padding: 0; }
 .swatch { width: 26px; height: 26px; border-radius: 50%; display: block; }
@@ -511,6 +524,29 @@ h2 { font-family: var(--round); font-size: 20px; margin: 0; font-weight: 700; }
 [data-theme="light"] .group h3 .tod::before { background: color-mix(in srgb, var(--tint) 85%, #000); }
 .tool { border-color: color-mix(in srgb, var(--tint) 22%, var(--line)); }
 .tool.wide { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: flex-start; gap: 12px; min-height: 64px; }
-.types-preview { margin-left: auto; display: flex; gap: 4px; }
+.tags-preview { margin-left: auto; display: flex; gap: 4px; }
 .row-ico.mini { width: 26px; height: 26px; border-radius: 8px; }
 .page-link[aria-current="page"] .ico { color: var(--tint); }
+
+/* ---------- v5: quantity ---------- */
+.item-wrap { display: flex; flex-direction: column; gap: 4px; }
+.qty-link {
+  align-self: flex-start; border: 0; background: none; padding: 2px 10px; min-height: 30px;
+  font-size: 13px; color: var(--muted); font-weight: 600;
+}
+.qty-line { display: flex; align-items: center; gap: 8px; padding: 0 6px 0 10px; min-height: 40px; font-size: 14px; }
+.qty-label { color: var(--muted); font-weight: 600; font-size: 13px; }
+.qty-btn {
+  width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface-2);
+  font-size: 20px; line-height: 1; display: grid; place-items: center; padding: 0;
+}
+.qty-btn[disabled] { opacity: 0.35; }
+.qty-n { min-width: 22px; text-align: center; font-family: var(--round); font-weight: 700; font-size: 17px; }
+.qty-total { margin-left: auto; color: var(--muted); }
+.qty-badge { margin-left: 6px; color: var(--muted); font-weight: 600; }
+.restore-cta {
+  display: flex; align-items: center; gap: 8px; margin: 4px auto 0; min-height: var(--tap); padding: 0 16px;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--surface); font-weight: 600; color: var(--text);
+}
+.restore-cta .ico { color: #E8C547; }
+[data-theme="light"] .restore-cta .ico { color: #A07F12; }

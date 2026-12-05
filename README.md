@@ -10,9 +10,10 @@ Live: https://bpedrozan-69.github.io/CalPal/
 - Net = Eaten − Burned. Green: a deficit of at least 200 kcal. Amber: within 200 kcal of maintenance, or a surplus.
 - Optional daily weigh-in (kg) in the balance card. Days without one show your last weigh-in with its date. Included in exports.
 - Suggestions learn from your history (frequent and recent items) plus your saved presets.
-- **Log several items at once**: tap "Add another item" in the log sheet. Each row has its own name, kcal and type; they share one time of day and save as separate entries. Turn on "Own time for each item" in the menu to set a time on each row.
-- **Types**: 12 built in. Starred types show first in the log sheet, the rest sit under "More". Make your own type (name, one of 50 drawn icons, a colour) from "New type" in the log sheet or from Types in the menu.
-- **Menu (☰)** opens a side drawer: pages first (Today, Progress), then tools (Share, Back up, Restore, Presets, Types), Appearance (System / Light / Dark) and storage info. A reminder appears if you haven't exported or backed up for 7 days.
+- **Log several items at once**: tap "Add another item" in the log sheet. Each row has its own name, kcal and tag; they share one time of day and save as separate entries. Turn on "Own time for each item" in the menu to set a time on each row. "Add another item" also works while editing an entry: the extra rows are saved as new entries on the same day and time.
+- **How many**: tap "× How many?" under an item to log 3 glasses of the same wine. The kcal field is then "for one"; the entry stores the total plus the count, shows "× 3" in the feed, and exports as "Glass of white wine × 3".
+- **Tags** (called Types before v5): 12 built in. Starred tags show first in the log sheet, the rest sit under "More". Make your own tag (name, one of 50 drawn icons, a colour) from "New tag" in the log sheet or from Tags in the menu.
+- **Menu (☰)** opens a side drawer: pages first (Today, Progress), then tools (Share, Back up, Restore, Presets, Tags), Appearance (System / Light / Dark) and storage info. Tools opened from the drawer return to it when closed; picking a page slides the drawer away. A reminder appears if you haven't exported or backed up for 7 days.
 - **Progress** page: last 7, 30 or 90 days. Average eaten, average net, weight change; charts for eaten vs burned, net per day, and weight against the 80–83 kg goal band. Tap or drag a chart to read a day.
 - Share button (top right): send a date range to Gemini as text, or save .txt / .csv.
 - Tap a row to edit it. Swipe a row left to delete it (Undo appears).
@@ -21,13 +22,15 @@ Live: https://bpedrozan-69.github.io/CalPal/
 
 Dark by default, on purpose: you log at night and in bed. Light mode exists as an option in Appearance; it is not the default.
 
-- Dark: background true black `#000000`, cards `#111315`, hairlines `#24282C`, text `#F2F4F5`, secondary `#8A9199`.
-- Light: background `#F5F6F7`, cards white, buttons near-black `#0E1113` with white text.
+- Neutrals are warm, never blue-grey.
+- Dark: background true black `#000000`, cards `#141312`, hairlines `#2B2825`, text `#F4F1EC`, secondary `#9B958C`, buttons warm off-white `#EFE8DC` with dark ink.
+- Light: background `#F6F4F0`, cards `#FFFEFC`, buttons near-black `#1C1916` with light text.
 - Colour carries meaning, nothing else: **green = deficit** (net number, bar, day dots), **amber = near maintenance or surplus**, **red = delete / close**. Charts: eaten blue, burned orange.
 - Buttons and selected chips are neutral (off-white in dark, near-black in light), never green.
-- Type icons are hand-drawn SVGs (one stroke weight) with a faint tint of the type's colour. No emoji.
-- Colour lives in small places: type tiles, the drawer tiles, a dot for each time of day on the feed headings, and the eaten (blue) / burned (orange) keys that match the Progress charts. Backgrounds stay black.
-- Logo: a plate split like a healthy meal (half greens, a quarter protein, a quarter grains) with hard edges, + and − in black, on black. Regenerate all four icon files together.
+- Tag icons are hand-drawn SVGs (one stroke weight) with a faint tint of the tag's colour. No emoji.
+- Colour lives in small places: tag tiles, the drawer tiles, a dot for each time of day on the feed headings, and the eaten (blue) / burned (orange) keys that match the Progress charts. Backgrounds stay black.
+- Logo: a flat, minimal plate on black. Half grilled protein (brown, darker grill marks), a quarter rice/mash (warm off-white with small curved grey grains), a quarter greens (leaf marks). No seams between portions; + on the protein, − on the line between rice and greens, both black. Regenerate all four icon files together.
+- Dock: solid, with a faint fade above it so a long list slips under softly. A solid band sits at the very top edge (iOS 26 blurs the top of home-screen apps unless the element there is fixed, full width and one solid colour).
 - Bottom sheets: grab handle, title, red × (29 px) with no circle, one main button at the bottom.
 - Date chips: weekday on top, number, dot. Same positions on every chip, selected or not. No month or year.
 - Tabular numbers for every kcal and kg figure.
@@ -42,7 +45,7 @@ iOS 26 has a bug where a home-screen web app with a see-through status bar (`bla
 | File | What it is |
 | --- | --- |
 | `index.html` | The page |
-| `app.js` | All app logic (storage, logging, types, progress charts, export, backup) |
+| `app.js` | All app logic (storage, logging, tags, progress charts, export, backup) |
 | `styles.css` | Styles |
 | `manifest.json` | Home-screen app settings |
 | `sw.js` | Service worker: offline cache. **Bump `VERSION` (kcal-v1 → kcal-v2…) whenever any file changes.** |
@@ -85,4 +88,6 @@ git add -A && git commit -m "vN: short keywords" && git push
 
 ## Data
 
-One localStorage key, `calpal`, holding a JSON object with a `schema` number. When the shape changes, add a step to `MIGRATIONS` in `app.js`; old data and old backups are upgraded on load. Schema 2 (v4) added `types` (built-in and custom) and `settings` (theme, own time per item). The `exercise` field is reserved for a future exercise log and has no UI yet.
+One localStorage key, `calpal`, holding a JSON object with a `schema` number. When the shape changes, add a step to `MIGRATIONS` in `app.js`; old data and old backups are upgraded on load. Schema 2 (v4) added `types` (built-in and custom) and `settings` (theme, own time per item). Schema 3 (v5) renamed `types` to `tags`. Entries keep their `category` field (the Category column in exports, which the Gemini coach reads) and may have `qty` (count; `calories` is always the total).
+
+**Where the data lives:** in the home-screen app's own storage on the phone. Updates (patches) never touch it. Removing Cal Pal from the Home Screen deletes it, and Safari and the home-screen app don't share it. Back up before removing or re-adding the app; a fresh, empty app shows "Restore from a backup" on the Today page. The `exercise` field is reserved for a future exercise log and has no UI yet.

@@ -3,7 +3,7 @@
 /* Cal Pal: everything lives in one localStorage key. No network, no accounts. */
 
 const STORE_KEY = 'calpal';
-const SCHEMA = 2;
+const SCHEMA = 3;
 const DAY_START_HOUR = 4; // the day ends at 4 AM: 00:00-03:59 belongs to the previous date
 const BACKUP_DAYS = 7;
 const NEAR_MAINTENANCE = 200; // net above -200 kcal counts as "near maintenance" (amber)
@@ -17,8 +17,8 @@ const BUCKETS = [
   { name: 'Night', short: 'Night', hours: '9–12' },
   { name: 'Late Night', short: 'Late Night', hours: '12–4' },
 ];
-// Built-in types. Starred (pinned) ones show first in the log sheet; the rest sit under "More".
-const DEFAULT_TYPES = [
+// Built-in tags. Starred (pinned) ones show first in the log sheet; the rest sit under "More".
+const DEFAULT_TAGS = [
   { id: 't-meal', name: 'Meal', icon: 'utensils', color: '#F59E5B', pinned: true },
   { id: 't-snack', name: 'Snack', icon: 'apple', color: '#E8C547', pinned: true },
   { id: 't-dessert', name: 'Dessert', icon: 'cupcake', color: '#F07AB0', pinned: true },
@@ -79,7 +79,7 @@ const fmtKg = (n) => (Math.round(n * 10) / 10).toFixed(1);
 
 // Hand-drawn 24px line icons: one grid, one 1.8 stroke, round caps. Static strings only (never user data).
 const ICON_PATHS = {
-  // food & drink (used by types; pick any of these for a custom type)
+  // food & drink (used by tags; pick any of these for a custom tag)
   utensils: '<path d="M6 3v6a2 2 0 0 0 4 0V3"/><path d="M8 11v10M8 3v5"/><path d="M18 21V3c-2 1.2-3.2 3.8-3.2 7v3.5H18"/>',
   apple: '<path d="M12 8.2c-1.6-1.4-5.4-1.6-6.6 1.5-1.3 3.3.2 8.4 2.7 10.4 1.2 1 2.5.9 3.9.2 1.4.7 2.7.8 3.9-.2 2.5-2 4-7.1 2.7-10.4-1.2-3.1-5-2.9-6.6-1.5z"/><path d="M12 8.2C12 6 13 4.2 15 3.5"/>',
   cupcake: '<path d="M5.5 12.5h13l-1.6 8h-9.8z"/><path d="M5.5 12.5a6.5 6.5 0 0 1 13 0"/><path d="M12 6V3.8"/><path d="M10 16.5v1.5M14 16.5v1.5"/>',
@@ -141,15 +141,16 @@ const ICON_PATHS = {
   backup: '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M4.5 17v2a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5v-2"/>',
   restore: '<path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M4.5 17v2a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5v-2"/>',
   bookmark: '<path d="M6.5 3.5h11v17l-5.5-4-5.5 4z"/>',
+  tag: '<path d="M3.5 12.2V4.5a1 1 0 0 1 1-1h7.7l8.3 8.3a1.4 1.4 0 0 1 0 2l-6.7 6.7a1.4 1.4 0 0 1-2 0z"/><circle cx="8" cy="8" r="1.6"/>',
   shapes: '<circle cx="7.5" cy="7.5" r="3.5"/><path d="M13.5 4h6.5v6.5h-6.5z"/><path d="M7.5 13.5 11.5 20.5h-8z"/><circle cx="17" cy="17" r="3.5"/>',
   palette: '<path d="M12 3.5a8.5 8.5 0 0 0 0 17c1.2 0 1.8-.8 1.8-1.7 0-1.3-1.3-1.6-1.3-2.8 0-1 .8-1.5 1.8-1.5h2.2a4 4 0 0 0 4-4c0-3.9-3.8-7-8.5-7z"/><path d="M7.5 11h.01M9.5 7.5h.01M14 7h.01M17 10h.01"/>',
   layers: '<path d="m12 3.5 8.5 4.5-8.5 4.5-8.5-4.5z"/><path d="m3.5 12 8.5 4.5 8.5-4.5M3.5 16l8.5 4.5 8.5-4.5"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
 };
-// Icons a custom type can use (everything above the UI block).
-const TYPE_ICONS = Object.keys(ICON_PATHS).slice(0, Object.keys(ICON_PATHS).indexOf('close'));
-// Type colours: faint tile tint so the list scans by colour. No green: green means deficit.
-const TYPE_COLORS = ['#F59E5B', '#E8C547', '#F07AB0', '#A48BF5', '#4FB6F0', '#E0626A', '#C08457', '#5FC9B8', '#8C9BF0', '#D98AE8', '#9AA3AD', '#E6A15A'];
+// Icons a custom tag can use (everything above the UI block).
+const TAG_ICONS = Object.keys(ICON_PATHS).slice(0, Object.keys(ICON_PATHS).indexOf('close'));
+// Tag colours: faint tile tint so the list scans by colour. No green: green means deficit.
+const TAG_COLORS = ['#F59E5B', '#E8C547', '#F07AB0', '#A48BF5', '#4FB6F0', '#E0626A', '#C08457', '#5FC9B8', '#8C9BF0', '#D98AE8', '#9AA3AD', '#E6A15A'];
 
 function icon(name, size = 20) {
   const s = document.createElement('span');
@@ -169,7 +170,7 @@ function freshState() {
     weights: {},
     exercise: {}, // reserved: { "YYYY-MM-DD": [{ type, minutes, kcal }] } — no UI yet
     presets: DEFAULT_PRESETS.map((p) => ({ ...p })),
-    types: DEFAULT_TYPES.map((t) => ({ ...t })),
+    tags: DEFAULT_TAGS.map((t) => ({ ...t })),
     settings: { theme: 'system', multiTime: false },
     meta: { createdAt: Date.now(), lastBackupAt: 0, lastExportAt: 0 },
   };
@@ -189,7 +190,7 @@ const MIGRATIONS = {
   }),
   // v2 (Cal Pal v4): editable types + settings. Any category already used becomes a type.
   2: (s) => {
-    const types = DEFAULT_TYPES.map((t) => ({ ...t }));
+    const types = DEFAULT_TAGS.map((t) => ({ ...t }));
     const known = new Set(types.map((t) => t.name));
     for (const e of s.entries) {
       if (e.category && !known.has(e.category)) {
@@ -198,6 +199,12 @@ const MIGRATIONS = {
       }
     }
     return { ...s, schema: 2, types, settings: { theme: 'system', multiTime: false } };
+  },
+  // v3 (Cal Pal v5): "types" are called "tags" now. Entries keep their `category` field
+  // (it is also the Category column in exports, which the Gemini coach reads).
+  3: (s) => {
+    const { types, ...rest } = s;
+    return { ...rest, schema: 3, tags: Array.isArray(types) && types.length ? types : DEFAULT_TAGS.map((t) => ({ ...t })) };
   },
 };
 
@@ -210,7 +217,7 @@ function migrate(raw) {
   s.entries = s.entries.filter((e) => e && /^\d{4}-\d{2}-\d{2}$/.test(e.date) && Number.isFinite(+e.calories))
     .map((e) => ({ ...e, id: e.id || uid(), calories: Math.round(+e.calories), name: String(e.name || '') }));
   s.settings = { theme: 'system', multiTime: false, ...(s.settings || {}) };
-  if (!Array.isArray(s.types) || !s.types.length) s.types = DEFAULT_TYPES.map((t) => ({ ...t }));
+  if (!Array.isArray(s.tags) || !s.tags.length) s.tags = DEFAULT_TAGS.map((t) => ({ ...t }));
   return s;
 }
 
@@ -269,12 +276,16 @@ function netClass(net) { return net <= -NEAR_MAINTENANCE ? 'good' : 'warn'; }
 const GOAL_LOW = 80;
 const GOAL_HIGH = 83;
 
-/* ---------- Types ---------- */
+// "Glass of wine" eaten 3 times reads "Glass of wine × 3" in exports; calories are always the total.
+const qtyOf = (e) => (Number.isInteger(e.qty) && e.qty > 1 ? e.qty : 1);
+const nameWithQty = (e) => (qtyOf(e) > 1 ? `${e.name} × ${qtyOf(e)}` : e.name);
 
-const typeByName = (name) => state.types.find((t) => t.name === name)
+/* ---------- Tags ---------- */
+
+const tagByName = (name) => state.tags.find((t) => t.name === name)
   || { name, icon: 'utensils', color: '#9AA3AD' };
-function typeTile(name, cls = 'row-ico', size = 20) {
-  const t = typeByName(name);
+function tagTile(name, cls = 'row-ico', size = 20) {
+  const t = tagByName(name);
   return el('span', { class: cls, style: `--tint:${t.color}` }, icon(t.icon, size));
 }
 
@@ -373,6 +384,11 @@ function renderFeed(flashIds = []) {
     feed.append(el('p', { class: 'empty' }, daysBetween(selected, logicalToday()) === 0
       ? 'Nothing logged yet. Your first meal goes here.'
       : 'Nothing logged on this day.'));
+    // A brand-new install (or a re-added home-screen app) starts empty: offer the backup right here.
+    if (!state.entries.length) {
+      feed.append(el('button', { type: 'button', class: 'restore-cta', id: 'emptyRestore',
+        onclick: () => { openDrawer(); $('restoreInput').click(); } }, icon('restore', 18), 'Restore from a backup'));
+    }
     return;
   }
   for (const b of BUCKETS) {
@@ -382,10 +398,10 @@ function renderFeed(flashIds = []) {
     feed.append(el('section', { class: 'group' },
       el('h3', {}, el('span', { class: 'tod', style: `--tint:${TOD_COLORS[BUCKETS.indexOf(b)]}` }, b.name), el('span', { class: 'tnum' }, `${fmtInt(sum)} kcal`)),
       el('div', { class: 'group-list' }, items.map((e) => {
-        const row = el('button', { class: 'row', type: 'button', 'data-id': e.id, 'aria-label': `${e.name}, ${e.calories} kcal. Swipe left to delete.` },
-          typeTile(e.category),
+        const row = el('button', { class: 'row', type: 'button', 'data-id': e.id, 'aria-label': `${nameWithQty(e)}, ${e.calories} kcal. Swipe left to delete.` },
+          tagTile(e.category),
           el('span', { class: 'row-text' },
-            el('span', { class: 'row-name' }, e.name),
+            el('span', { class: 'row-name' }, e.name, qtyOf(e) > 1 ? el('span', { class: 'qty-badge tnum' }, `× ${qtyOf(e)}`) : null),
             el('span', { class: 'row-cat' }, e.category)),
           el('span', { class: 'row-kcal' }, fmtInt(e.calories)));
         attachSwipe(row, () => openLog(e), () => deleteEntry(e.id));
@@ -508,26 +524,48 @@ async function storageInfo() {
   $('storageInfo').textContent = parts.join(' ');
 }
 
-/* ---------- Sheets (a small stack, so "New type" can open on top of Log) ---------- */
+/* ---------- Sheets (a small stack, so "New tag" can open on top of Log, and tools on top of the drawer) ---------- */
 
 let sheetStack = [];
 const topSheet = () => sheetStack[sheetStack.length - 1] || null;
+const CLOSE_MS = 220;
+const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+function showLayer(s) {
+  clearTimeout(s._closeT);
+  s.classList.remove('closing');
+  s.hidden = false;
+}
+// Slide/drop a layer out, then hide it. Re-opening it meanwhile cancels the hide.
+function hideLayer(s, animate = true) {
+  clearTimeout(s._closeT);
+  if (!animate || reduceMotion() || s.hidden) { s.classList.remove('closing'); s.hidden = true; return; }
+  s.classList.add('closing');
+  s._closeT = setTimeout(() => { s.classList.remove('closing'); s.hidden = true; }, CLOSE_MS);
+}
+// stack: open on top of the current layer, which comes back when this one closes
+// (Share, Presets and Tags opened from the drawer return to the drawer).
 function openSheet(id, { stack = false } = {}) {
   if (!stack) closeSheet(true);
-  else if (topSheet()) topSheet().hidden = true;
+  else if (topSheet()) hideLayer(topSheet(), false);
   const s = $(id);
-  s.hidden = false;
+  showLayer(s);
   sheetStack.push(s);
 }
 function closeSheet(all = false) {
-  if (all) { sheetStack.forEach((s) => { s.hidden = true; }); sheetStack = []; }
-  else {
+  if (all) {
+    const top = sheetStack.pop();
+    sheetStack.forEach((s) => hideLayer(s, false));
+    sheetStack = [];
+    if (top) hideLayer(top);
+  } else {
     const s = sheetStack.pop();
-    if (s) s.hidden = true;
-    if (topSheet()) topSheet().hidden = false;
+    if (s) hideLayer(s);
+    if (topSheet()) showLayer(topSheet());
   }
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
 }
+// Tools in the drawer stack on top of it; from anywhere else they open on their own.
+const fromDrawer = () => topSheet() === $('drawer');
 document.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) closeSheet(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
 
@@ -549,8 +587,8 @@ function openDrawer() {
   $('multiTimeToggle').checked = !!state.settings.multiTime;
   renderThemeSeg();
   storageInfo();
-  // A peek at the starred types, in their own colours.
-  $('typesPreview').replaceChildren(...state.types.filter((t) => t.pinned).slice(0, 5).map((t) => typeTile(t.name, 'row-ico mini', 16)));
+  // A peek at the starred tags, in their own colours.
+  $('tagsPreview').replaceChildren(...state.tags.filter((t) => t.pinned).slice(0, 5).map((t) => tagTile(t.name, 'row-ico mini', 16)));
   openSheet('drawer');
 }
 $('menuBtn').addEventListener('click', openDrawer);
@@ -561,7 +599,7 @@ $('multiTimeToggle').addEventListener('change', (e) => { state.settings.multiTim
 /* ---------- Log form: one or more items, saved as separate entries ---------- */
 
 let editing = null; // entry being edited, or null
-let form = null;     // { tod, items: [{ name, kcal, cat, tod, preset }], active, showAllTypes }
+let form = null;     // { tod, items: [{ name, kcal (for one), qty, showQty, cat, tod, preset }], active, showAllTags }
 
 function radioGroup(container, items, current, onPick) {
   container.replaceChildren(...items.map((it) => el('button', {
@@ -584,11 +622,11 @@ function renderTod() {
 
 function renderCats() {
   const cur = activeItem().cat;
-  const pinned = state.types.filter((t) => t.pinned);
-  const rest = state.types.filter((t) => !t.pinned);
-  // Keep a chosen "More" type visible even when the list is folded.
-  const shown = form.showAllTypes ? state.types : [...pinned, ...rest.filter((t) => t.name === cur)];
-  const items = shown.map((t) => ({ value: t.name, label: [typeTile(t.name, 'ico-tint', 18), t.name], cls: 'chip cat' }));
+  const pinned = state.tags.filter((t) => t.pinned);
+  const rest = state.tags.filter((t) => !t.pinned);
+  // Keep a chosen "More" tag visible even when the list is folded.
+  const shown = form.showAllTags ? state.tags : [...pinned, ...rest.filter((t) => t.name === cur)];
+  const items = shown.map((t) => ({ value: t.name, label: [tagTile(t.name, 'ico-tint', 18), t.name], cls: 'chip cat' }));
   radioGroup($('catChips'), items, cur, (v) => {
     activeItem().cat = v;
     $('logError').hidden = true;
@@ -597,12 +635,12 @@ function renderCats() {
   });
   const fold = icon('chevDown', 14);
   fold.classList.add('fold');
-  if (form.showAllTypes) fold.classList.add('open');
+  if (form.showAllTags) fold.classList.add('open');
   if (rest.length) {
-    $('catChips').append(el('button', { type: 'button', class: 'chip ghost-chip', onclick: () => { form.showAllTypes = !form.showAllTypes; renderCats(); } },
-      form.showAllTypes ? 'Less' : `More (${rest.length})`, fold));
+    $('catChips').append(el('button', { type: 'button', class: 'chip ghost-chip', onclick: () => { form.showAllTags = !form.showAllTags; renderCats(); } },
+      form.showAllTags ? 'Less' : `More (${rest.length})`, fold));
   }
-  $('catChips').append(el('button', { type: 'button', class: 'chip ghost-chip', onclick: () => openTypeEditor(true) }, icon('plus', 16), 'New type'));
+  $('catChips').append(el('button', { type: 'button', class: 'chip ghost-chip', onclick: () => openTagEditor(true) }, icon('plus', 16), 'New tag'));
 }
 
 function itemRow(it, i) {
@@ -613,25 +651,47 @@ function itemRow(it, i) {
   kcal.addEventListener('focus', () => setActive(i));
   name.addEventListener('input', () => { it.name = name.value; renderSuggestions(); });
   name.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); kcal.focus(); } });
-  kcal.addEventListener('input', () => { kcal.value = kcal.value.replace(/\D/g, '').slice(0, 5); it.kcal = kcal.value; });
+  kcal.addEventListener('input', () => {
+    kcal.value = kcal.value.replace(/\D/g, '').slice(0, 5); it.kcal = kcal.value;
+    const t = kcal.closest('.item-wrap') && kcal.closest('.item-wrap').querySelector('.qty-total');
+    if (t && (it.qty || 1) > 1) t.textContent = it.kcal !== '' ? `${fmtInt(parseInt(it.kcal, 10) * it.qty)} kcal total` : 'kcal is for one';
+  });
   kcal.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); kcal.blur(); } });
-  const tile = it.cat ? typeTile(it.cat, 'row-ico small', 18) : el('span', { class: 'row-ico small empty-tile' }, icon('shapes', 18));
+  const tile = it.cat ? tagTile(it.cat, 'row-ico small', 18) : el('span', { class: 'row-ico small empty-tile' }, icon('tag', 18));
   const kids = [
-    el('button', { type: 'button', class: 'item-type', 'aria-label': `Item ${i + 1} type: ${it.cat || 'not set'}`, onclick: () => setActive(i) }, tile),
+    el('button', { type: 'button', class: 'item-tag', 'aria-label': `Item ${i + 1} tag: ${it.cat || 'not set'}`, onclick: () => setActive(i) }, tile),
     name, kcal,
   ];
   if (form.items.length > 1) {
     kids.push(el('button', { type: 'button', class: 'item-del', 'aria-label': `Remove item ${i + 1}`, onclick: () => removeItem(i) }, icon('close', 16)));
   }
-  return el('div', { class: 'item' + (active ? ' active' : ''), 'data-i': String(i) }, ...kids);
+  const row = el('div', { class: 'item' + (active ? ' active' : ''), 'data-i': String(i) }, ...kids);
+  return el('div', { class: 'item-wrap' }, row, qtyLine(it, i));
+}
+
+// Quantity stays out of the way: a quiet "How many?" link under the item you're on.
+// Once used (or above 1) it becomes a small stepper; the kcal field then means "for one".
+function qtyLine(it, i) {
+  const qty = it.qty || 1;
+  if (qty === 1 && !it.showQty) {
+    return el('button', { type: 'button', class: 'qty-link', hidden: i !== form.active ? '' : null,
+      onclick: () => { it.showQty = true; setActive(i); renderItems(); } }, '× How many?');
+  }
+  const total = it.kcal !== '' ? parseInt(it.kcal, 10) * qty : null;
+  const set = (n) => { it.qty = Math.max(1, Math.min(99, n)); renderItems(); };
+  return el('div', { class: 'qty-line' },
+    el('span', { class: 'qty-label' }, 'How many'),
+    el('button', { type: 'button', class: 'qty-btn', 'aria-label': 'One less', disabled: qty <= 1 ? '' : null, onclick: () => set(qty - 1) }, '−'),
+    el('span', { class: 'qty-n tnum', 'aria-live': 'polite' }, String(qty)),
+    el('button', { type: 'button', class: 'qty-btn', 'aria-label': 'One more', onclick: () => set(qty + 1) }, '+'),
+    el('span', { class: 'qty-total tnum' }, qty > 1 ? (total != null ? `${fmtInt(total)} kcal total` : 'kcal is for one') : ''));
 }
 
 function renderItems(focus = false) {
   const list = $('itemList');
   list.replaceChildren(...form.items.map(itemRow));
-  $('addItemBtn').hidden = !!editing;
   const n = form.items.length;
-  $('saveEntryBtn').textContent = editing ? 'Save' : n > 1 ? `Add ${n} entries` : 'Add Entry';
+  $('saveEntryBtn').textContent = editing ? (n > 1 ? `Save + add ${n - 1}` : 'Save') : n > 1 ? `Add ${n} entries` : 'Add Entry';
   $('presetToggle').checked = !!activeItem().preset;
   if (focus) list.querySelector(`.item[data-i="${form.active}"] .item-name`).focus();
 }
@@ -639,7 +699,12 @@ function renderItems(focus = false) {
 function setActive(i) {
   if (form.active === i) return;
   form.active = i;
-  list$().forEach((n) => n.classList.toggle('active', Number(n.dataset.i) === i));
+  list$().forEach((n) => {
+    const on = Number(n.dataset.i) === i;
+    n.classList.toggle('active', on);
+    const link = n.parentElement.querySelector('.qty-link');
+    if (link) link.hidden = !on;
+  });
   $('presetToggle').checked = !!activeItem().preset;
   renderCats();
   renderTod();
@@ -649,7 +714,7 @@ const list$ = () => [...$('itemList').querySelectorAll('.item')];
 
 function addItem() {
   const prev = activeItem();
-  form.items.push({ name: '', kcal: '', cat: null, tod: prev.tod || form.tod, preset: false });
+  form.items.push({ name: '', kcal: '', qty: 1, cat: null, tod: prev.tod || form.tod, preset: false });
   form.active = form.items.length - 1;
   renderItems(true);
   renderCats(); renderTod(); renderSuggestions();
@@ -679,7 +744,7 @@ function suggestions(query) {
     const newer = !prev || e.createdAt > prev.createdAt;
     learned.set(key, {
       name: newer ? e.name : prev.name,
-      calories: newer ? e.calories : prev.calories,
+      calories: newer ? Math.round(e.calories / qtyOf(e)) : prev.calories,
       category: newer ? e.category : prev.category,
       createdAt: newer ? e.createdAt : prev.createdAt,
       score: (prev ? prev.score : 0) + 1 + recency,
@@ -707,8 +772,8 @@ function renderSuggestions() {
     onclick: () => {
       const it = activeItem();
       it.name = s.name;
-      it.kcal = String(s.calories);
-      if (state.types.some((t) => t.name === s.category)) it.cat = s.category;
+      it.kcal = String(s.calories); // suggestions are always "for one";
+      if (state.tags.some((t) => t.name === s.category)) it.cat = s.category;
       $('logError').hidden = true;
       renderItems(); renderCats(); renderSuggestions();
     },
@@ -722,10 +787,10 @@ function openLog(entry = null) {
   form = {
     tod: entry ? entry.timeOfDay : nowBucket,
     items: [entry
-      ? { name: entry.name, kcal: String(entry.calories), cat: entry.category, tod: entry.timeOfDay, preset: state.presets.some((p) => norm(p.name) === norm(entry.name)) }
-      : { name: '', kcal: '', cat: null, tod: nowBucket, preset: false }],
+      ? { name: entry.name, kcal: String(Math.round(entry.calories / qtyOf(entry))), qty: qtyOf(entry), cat: entry.category, tod: entry.timeOfDay, preset: state.presets.some((p) => norm(p.name) === norm(entry.name)) }
+      : { name: '', kcal: '', qty: 1, cat: null, tod: nowBucket, preset: false }],
     active: 0,
-    showAllTypes: false,
+    showAllTags: false,
   };
   $('logTitle').textContent = entry ? 'Edit entry' : `Log · ${daysBetween(selected, logicalToday()) === 0 ? 'Today' : fmtDay(selected, { month: 'short', day: 'numeric' })}`;
   $('deleteEntryBtn').hidden = !entry;
@@ -754,27 +819,34 @@ $('logForm').addEventListener('submit', (e) => {
     const say = (t) => logError(many ? label + t : t[0].toUpperCase() + t.slice(1), i);
     if (!it.name.trim()) return say('add a name.');
     if (it.kcal === '') return say('add calories (0 is fine).');
-    if (!it.cat) return say('pick a type.');
+    if (!it.cat) return say('pick a tag.');
   }
   const ids = [];
   const now = Date.now();
+  const day = editing ? editing.date : selected;
   form.items.forEach((it, i) => {
     const name = it.name.trim().replace(/\s+/g, ' ');
-    const calories = parseInt(it.kcal, 10);
+    const each = parseInt(it.kcal, 10);
+    const qty = Math.max(1, it.qty || 1);
+    const calories = each * qty;
     const tod = multiTime() ? it.tod : form.tod;
-    if (editing) {
+    if (editing && i === 0) {
+      // The edited entry keeps its id; extra rows added while editing become new entries that day.
       Object.assign(editing, { name, calories, category: it.cat, timeOfDay: tod });
+      if (qty > 1) editing.qty = qty; else delete editing.qty;
       ids.push(editing.id);
     } else {
       const id = uid();
       ids.push(id);
-      state.entries.push({ id, date: selected, timeOfDay: tod, name, category: it.cat, calories, createdAt: now + i });
+      const entry = { id, date: day, timeOfDay: tod, name, category: it.cat, calories, createdAt: now + i };
+      if (qty > 1) entry.qty = qty;
+      state.entries.push(entry);
     }
     const pi = state.presets.findIndex((p) => norm(p.name) === norm(name));
     if (it.preset) {
-      const p = { name, category: it.cat, calories };
+      const p = { name, category: it.cat, calories: each };
       if (pi >= 0) state.presets[pi] = p; else state.presets.push(p);
-    } else if (pi >= 0 && editing) {
+    } else if (pi >= 0 && editing && i === 0) {
       state.presets.splice(pi, 1);
     }
   });
@@ -873,7 +945,7 @@ $('numClear').addEventListener('click', clearNum);
 
 /* ---------- Presets ---------- */
 
-$('openPresets').addEventListener('click', () => { renderPresets(); openSheet('presetSheet'); });
+$('openPresets').addEventListener('click', () => { renderPresets(); openSheet('presetSheet', { stack: fromDrawer() }); });
 function renderPresets() {
   const ul = $('presetList');
   ul.replaceChildren(...state.presets.map((p, i) => el('li', {},
@@ -887,65 +959,65 @@ function renderPresets() {
   if (!state.presets.length) ul.append(el('li', { class: 'muted' }, 'No presets.'));
 }
 
-/* ---------- Types sheet + new type editor ---------- */
+/* ---------- Tags sheet + new tag editor ---------- */
 
-function renderTypes() {
-  const ul = $('typeList');
-  ul.replaceChildren(...state.types.map((t, i) => el('li', {},
-    typeTile(t.name),
-    el('span', { class: 'type-name' }, t.name, t.custom ? el('small', {}, 'Custom') : null),
+function renderTags() {
+  const ul = $('tagList');
+  ul.replaceChildren(...state.tags.map((t, i) => el('li', {},
+    tagTile(t.name),
+    el('span', { class: 'tag-name' }, t.name, t.custom ? el('small', {}, 'Custom') : null),
     el('button', {
       type: 'button', class: 'pin' + (t.pinned ? ' on' : ''), 'aria-pressed': t.pinned ? 'true' : 'false',
       'aria-label': `${t.pinned ? 'Unstar' : 'Star'} ${t.name}`,
-      onclick: () => { t.pinned = !t.pinned; save(); renderTypes(); },
+      onclick: () => { t.pinned = !t.pinned; save(); renderTags(); },
     }, icon('star', 20)),
     t.custom ? el('button', {
-      type: 'button', class: 'row-del', 'aria-label': `Delete type ${t.name}`,
+      type: 'button', class: 'row-del', 'aria-label': `Delete tag ${t.name}`,
       onclick: () => {
-        const [gone] = state.types.splice(i, 1);
-        save(); renderTypes();
-        toast(`Deleted type “${gone.name}”`, 'Undo', () => { state.types.splice(i, 0, gone); save(); renderTypes(); });
+        const [gone] = state.tags.splice(i, 1);
+        save(); renderTags();
+        toast(`Deleted tag “${gone.name}”`, 'Undo', () => { state.tags.splice(i, 0, gone); save(); renderTags(); });
       },
     }, icon('close', 18)) : el('span', { class: 'row-del-spacer' }),
   )));
 }
-$('openTypes').addEventListener('click', () => { renderTypes(); openSheet('typeSheet'); });
-$('newTypeBtn').addEventListener('click', () => openTypeEditor(true));
+$('openTags').addEventListener('click', () => { renderTags(); openSheet('tagSheet', { stack: fromDrawer() }); });
+$('newTagBtn').addEventListener('click', () => openTagEditor(true));
 
-let typeDraft = null;
-let typeFromLog = false;
-function openTypeEditor(stack) {
-  typeFromLog = topSheet() === $('logSheet');
-  typeDraft = { name: '', icon: 'utensils', color: TYPE_COLORS[state.types.length % TYPE_COLORS.length] };
-  $('typeName').value = '';
-  $('typeError').hidden = true;
-  renderTypeEditor();
-  openSheet('typeEditSheet', { stack });
+let tagDraft = null;
+let tagFromLog = false;
+function openTagEditor(stack) {
+  tagFromLog = topSheet() === $('logSheet');
+  tagDraft = { name: '', icon: 'utensils', color: TAG_COLORS[state.tags.length % TAG_COLORS.length] };
+  $('tagName').value = '';
+  $('tagError').hidden = true;
+  renderTagEditor();
+  openSheet('tagEditSheet', { stack });
 }
-function renderTypeEditor() {
-  const tile = $('typePreviewTile');
-  tile.style.setProperty('--tint', typeDraft.color);
-  tile.replaceChildren(icon(typeDraft.icon, 24));
-  radioGroup($('colorPick'), TYPE_COLORS.map((c) => ({ value: c, label: el('span', { class: 'swatch', style: `background:${c}` }), cls: 'swatch-btn' })),
-    typeDraft.color, (v) => { typeDraft.color = v; renderTypeEditor(); });
+function renderTagEditor() {
+  const tile = $('tagPreviewTile');
+  tile.style.setProperty('--tint', tagDraft.color);
+  tile.replaceChildren(icon(tagDraft.icon, 24));
+  radioGroup($('colorPick'), TAG_COLORS.map((c) => ({ value: c, label: el('span', { class: 'swatch', style: `background:${c}` }), cls: 'swatch-btn' })),
+    tagDraft.color, (v) => { tagDraft.color = v; renderTagEditor(); });
   $('colorPick').querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-label', `Colour ${i + 1}`));
-  radioGroup($('iconPick'), TYPE_ICONS.map((n) => ({ value: n, label: icon(n, 22), cls: 'icon-btn-pick' })),
-    typeDraft.icon, (v) => { typeDraft.icon = v; renderTypeEditor(); });
-  $('iconPick').querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-label', TYPE_ICONS[i]));
-  $('iconPick').style.setProperty('--tint', typeDraft.color);
+  radioGroup($('iconPick'), TAG_ICONS.map((n) => ({ value: n, label: icon(n, 22), cls: 'icon-btn-pick' })),
+    tagDraft.icon, (v) => { tagDraft.icon = v; renderTagEditor(); });
+  $('iconPick').querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-label', TAG_ICONS[i]));
+  $('iconPick').style.setProperty('--tint', tagDraft.color);
 }
-$('typeForm').addEventListener('submit', (e) => {
+$('tagForm').addEventListener('submit', (e) => {
   e.preventDefault();
-  const name = $('typeName').value.trim().replace(/\s+/g, ' ');
-  const err = (m) => { $('typeError').textContent = m; $('typeError').hidden = false; };
+  const name = $('tagName').value.trim().replace(/\s+/g, ' ');
+  const err = (m) => { $('tagError').textContent = m; $('tagError').hidden = false; };
   if (!name) return err('Give it a name.');
-  if (state.types.some((t) => norm(t.name) === norm(name))) return err('That type already exists.');
-  state.types.push({ id: uid(), name, icon: typeDraft.icon, color: typeDraft.color, pinned: true, custom: true });
+  if (state.tags.some((t) => norm(t.name) === norm(name))) return err('That tag already exists.');
+  state.tags.push({ id: uid(), name, icon: tagDraft.icon, color: tagDraft.color, pinned: true, custom: true });
   save();
   closeSheet();
-  if (typeFromLog && form) { activeItem().cat = name; renderCats(); renderItems(); }
-  if (topSheet() === $('typeSheet')) renderTypes();
-  toast(`Added type “${name}”`);
+  if (tagFromLog && form) { activeItem().cat = name; renderCats(); renderItems(); }
+  if (topSheet() === $('tagSheet')) renderTags();
+  toast(`Added tag “${name}”`);
 });
 
 /* ---------- Progress page ---------- */
@@ -1105,7 +1177,7 @@ function resolvedTheme() {
 function applyTheme() {
   const t = resolvedTheme();
   document.documentElement.setAttribute('data-theme', t);
-  $('themeColor').setAttribute('content', t === 'dark' ? '#000000' : '#F5F6F7');
+  $('themeColor').setAttribute('content', t === 'dark' ? '#000000' : '#F6F4F0');
   $('statusBarStyle').setAttribute('content', t === 'dark' ? 'black' : 'default');
   if (page === 'progress') renderProgress();
 }
@@ -1281,7 +1353,7 @@ function buildTxt(days) {
     if (d.net != null) s.push(`Net: ${fmtSignedAscii(d.net)} kcal`);
     if (d.weight != null) s.push(`Weight ${fmtKg(d.weight)} kg`);
     lines.push(`Summary: ${s.join(' | ')}`);
-    for (const e of d.items) lines.push(`- [${e.timeOfDay}] ${e.name} | ${e.category} | ${fmtInt(e.calories)} kcal`);
+    for (const e of d.items) lines.push(`- [${e.timeOfDay}] ${nameWithQty(e)} | ${e.category} | ${fmtInt(e.calories)} kcal`);
   }
   return lines.join('\n') + '\n';
 }
@@ -1295,7 +1367,7 @@ function buildCsv(days) {
   for (const d of buildDays(days)) {
     const w = d.weight != null ? fmtKg(d.weight) : '';
     if (!d.items.length) rows.push([d.date, '', '', '', '', d.burned ?? '', w]);
-    for (const e of d.items) rows.push([d.date, e.timeOfDay, e.name, e.category, e.calories, d.burned ?? '', w]);
+    for (const e of d.items) rows.push([d.date, e.timeOfDay, nameWithQty(e), e.category, e.calories, d.burned ?? '', w]);
   }
   return rows.map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
 }
@@ -1319,7 +1391,7 @@ function renderExport() {
   $('exportInfo').textContent = list.length ? `${list.length} day${list.length > 1 ? 's' : ''} with data · ${n} entries` : 'No data in this range.';
   $('exportPreview').textContent = buildTxt(rangeDays);
 }
-function openExport() { showMore = false; renderExport(); openSheet('exportSheet'); $('exportPreview').scrollTop = 0; }
+function openExport() { showMore = false; renderExport(); openSheet('exportSheet', { stack: fromDrawer() }); $('exportPreview').scrollTop = 0; }
 $('openExport').addEventListener('click', openExport);
 $('shareBtn').addEventListener('click', openExport);
 
