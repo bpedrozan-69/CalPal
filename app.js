@@ -467,7 +467,7 @@ function renderTarget(eaten) {
   fill.style.width = `${Math.min(100, Math.round((eaten / goal) * 100))}%`;
   fill.className = 'meter-fill ' + (left < 0 ? 'warn' : 'eaten');
   const tx = $('targetText');
-  tx.textContent = left >= 0 ? t('{n} left of {goal}', { n: fmtInt(left), goal: fmtInt(goal) }) : t('{n} over {goal}', { n: fmtInt(-left), goal: fmtInt(goal) });
+  tx.textContent = t(left >= 0 ? '{e} of {goal} · {n} left' : '{e} of {goal} · {n} over', { e: fmtInt(eaten), goal: fmtInt(goal), n: fmtInt(Math.abs(left)) });
   tx.className = 'meter-text tnum' + (left < 0 ? ' warn' : '');
   row.setAttribute('aria-label', t('Daily target') + ': ' + tx.textContent);
 }
@@ -1299,6 +1299,7 @@ function renderProgress() {
       wChange != null ? (wChange < 0 ? 'good' : wChange > 0 ? 'warn' : '') : 'muted', t('in the last {x}', { x: days(progDays) })),
   );
   renderStreak();
+  renderRangeTarget(data);
   renderGoal();
   renderAlcohol();
 
@@ -1495,6 +1496,30 @@ function goalEstimate() {
   return { title: t('Around {date}', { date: fmtDay(when, opts) }), good: true,
     sub: `${sub0} · ${t('at your last 4 weeks’ average of {n} kcal/day', { n: fmtSigned(avg) })}` };
 }
+// Target over the chosen range: eaten vs daily target × logged days. Days with nothing logged
+// don't count, or a forgotten day would look like 2,000 kcal of room you never had.
+function renderRangeTarget(data) {
+  const card = $('targetCard');
+  const goal = state.settings.target;
+  card.hidden = !goal;
+  if (!goal) return;
+  const logged = data.filter((d) => d.eaten != null);
+  const eaten = logged.reduce((a, d) => a + d.eaten, 0);
+  const total = goal * logged.length;
+  const pct = total ? Math.round((eaten / total) * 100) : 0;
+  const over = eaten > total;
+  const fill = el('div', { class: 'meter-fill ' + (over ? 'warn' : 'eaten'), style: `width:${Math.min(100, pct)}%` });
+  card.replaceChildren(
+    el('div', { class: 'target-head' },
+      el('div', { class: 'label' }, el('i', { class: 'key key-eaten' }), (progDays === 7 ? t('Weekly goal') : t('{n}-day goal', { n: progDays }))),
+      el('div', { class: 'target-pct tnum' + (over ? ' warn' : '') }, logged.length ? `${pct}%` : '–')),
+    el('div', { class: 'meter big' }, fill),
+    el('div', { class: 'stat-sub tnum' }, logged.length
+      ? `${t('{e} of {total} kcal', { e: fmtInt(eaten), total: fmtInt(total) })} · ${t(over ? '{n} over' : '{n} under', { n: fmtInt(Math.abs(total - eaten)) })}`
+      : t('No days logged in this range.')),
+    el('div', { class: 'stat-sub' }, t('{d} logged days × {g} kcal. Days with nothing logged don’t count.', { d: logged.length, g: fmtInt(goal) })));
+}
+
 function renderGoal() {
   const g = goalEstimate();
   $('goalCard').replaceChildren(

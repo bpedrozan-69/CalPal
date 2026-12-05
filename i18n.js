@@ -190,7 +190,17 @@ const STRINGS = {
 
 // v7 additions
 Object.assign(STRINGS.es, {
-  '{n} left of {goal}': 'quedan {n} de {goal}', '{n} over {goal}': '{n} por encima de {goal}', 'Daily target': 'Meta diaria',
+  // v7b
+  "{e} of {goal} · {n} left": "{e} de {goal} · quedan {n}",
+  "{e} of {goal} · {n} over": "{e} de {goal} · {n} de más",
+  "Weekly goal": "Meta semanal",
+  "{n}-day goal": "Meta de {n} días",
+  "{e} of {total} kcal": "{e} de {total} kcal",
+  "{n} under": "{n} por debajo",
+  "{n} over": "{n} por encima",
+  "No days logged in this range.": "No hay días registrados en este rango.",
+  "{d} logged days × {g} kcal. Days with nothing logged don’t count.": "{d} días registrados × {g} kcal. Los días sin registros no cuentan.",
+  'Daily target': 'Meta diaria',
   'how much you plan to eat in a day': 'cuánto planeas comer al día', 'Off': 'Apagada',
   'How much you plan to eat in a day (kcal). Clear it to turn the target off.': 'Cuánto planeas comer al día (kcal). Bórrala para apagar la meta.',
   'A whole number from 500 to 10,000, please.': 'Un número entero entre 500 y 10.000, por favor.',
@@ -215,7 +225,17 @@ Object.assign(STRINGS.es, {
   '{n} times · {a} kcal each on average': '{n} veces · {a} kcal cada una en promedio',
 });
 Object.assign(STRINGS.fr, {
-  '{n} left of {goal}': 'reste {n} sur {goal}', '{n} over {goal}': '{n} au-dessus de {goal}', 'Daily target': 'Objectif du jour',
+  // v7b
+  "{e} of {goal} · {n} left": "{e} sur {goal} · reste {n}",
+  "{e} of {goal} · {n} over": "{e} sur {goal} · {n} de trop",
+  "Weekly goal": "Objectif de la semaine",
+  "{n}-day goal": "Objectif sur {n} jours",
+  "{e} of {total} kcal": "{e} sur {total} kcal",
+  "{n} under": "{n} en dessous",
+  "{n} over": "{n} au-dessus",
+  "No days logged in this range.": "Aucun jour noté sur cette période.",
+  "{d} logged days × {g} kcal. Days with nothing logged don’t count.": "{d} jours notés × {g} kcal. Les jours sans rien de noté ne comptent pas.",
+  'Daily target': 'Objectif du jour',
   'how much you plan to eat in a day': 'ce que tu prévois de manger par jour', 'Off': 'Désactivé',
   'How much you plan to eat in a day (kcal). Clear it to turn the target off.': 'Ce que tu prévois de manger par jour (kcal). Efface-le pour désactiver l’objectif.',
   'A whole number from 500 to 10,000, please.': 'Un nombre entier entre 500 et 10 000, s’il te plaît.',
@@ -242,6 +262,16 @@ Object.assign(STRINGS.fr, {
 
 // Português (Brasil)
 STRINGS.pt = {
+  // v7b
+  "{e} of {goal} · {n} left": "{e} de {goal} · faltam {n}",
+  "{e} of {goal} · {n} over": "{e} de {goal} · {n} acima",
+  "Weekly goal": "Meta semanal",
+  "{n}-day goal": "Meta de {n} dias",
+  "{e} of {total} kcal": "{e} de {total} kcal",
+  "{n} under": "{n} abaixo",
+  "{n} over": "{n} acima",
+  "No days logged in this range.": "Nenhum dia registrado neste período.",
+  "{d} logged days × {g} kcal. Days with nothing logged don’t count.": "{d} dias registrados × {g} kcal. Dias sem registro não contam.",
   'Open menu': 'Abrir menu', 'Today': 'Hoje', 'Yesterday': 'Ontem', 'Progress': 'Progresso',
   'Share with Gemini': 'Compartilhar com o Gemini', 'No backup in 30+ days': 'Sem backup há mais de 30 dias',
   'Back up now': 'Fazer backup', 'Update': 'Atualizar', 'Dismiss': 'Dispensar',
@@ -322,7 +352,7 @@ STRINGS.pt = {
   'Cocktails & spirits': 'Drinks e destilados', 'Shake & supplement': 'Shakes e suplementos', 'Sauce & extras': 'Molhos e extras',
   'Snack': 'Lanche', 'Protein': 'Proteína', 'Drink': 'Bebida', 'Alcoholic Beverage': 'Bebida alcoólica',
   // v7
-  '{n} left of {goal}': 'faltam {n} de {goal}', '{n} over {goal}': '{n} acima de {goal}', 'Daily target': 'Meta diária',
+  'Daily target': 'Meta diária',
   'how much you plan to eat in a day': 'quanto você planeja comer por dia', 'Off': 'Desligada',
   'How much you plan to eat in a day (kcal). Clear it to turn the target off.': 'Quanto você planeja comer por dia (kcal). Limpe para desligar a meta.',
   'A whole number from 500 to 10,000, please.': 'Um número inteiro entre 500 e 10.000, por favor.',
@@ -349,6 +379,16 @@ STRINGS.pt = {
 
 // हिन्दी
 STRINGS.hi = {
+  // v7b
+  "{e} of {goal} · {n} left": "{goal} में से {e} · {n} बाक़ी",
+  "{e} of {goal} · {n} over": "{goal} में से {e} · {n} ज़्यादा",
+  "Weekly goal": "हफ़्ते का लक्ष्य",
+  "{n}-day goal": "{n} दिन का लक्ष्य",
+  "{e} of {total} kcal": "{total} में से {e} kcal",
+  "{n} under": "{n} कम",
+  "{n} over": "{n} ज़्यादा",
+  "No days logged in this range.": "इस अवधि में कोई दिन दर्ज नहीं।",
+  "{d} logged days × {g} kcal. Days with nothing logged don’t count.": "{d} दर्ज दिन × {g} kcal। जिन दिनों कुछ दर्ज नहीं, वे नहीं गिने जाते।",
   'Open menu': 'मेन्यू खोलें', 'Today': 'आज', 'Yesterday': 'कल', 'Progress': 'प्रगति',
   'Share with Gemini': 'Gemini के साथ शेयर करें', 'No backup in 30+ days': '30+ दिनों से कोई बैकअप नहीं',
   'Back up now': 'अभी बैकअप लें', 'Update': 'अपडेट करें', 'Dismiss': 'हटाएँ',
@@ -429,7 +469,7 @@ STRINGS.hi = {
   'Cocktails & spirits': 'कॉकटेल और स्पिरिट', 'Shake & supplement': 'शेक और सप्लीमेंट', 'Sauce & extras': 'सॉस और एक्स्ट्रा',
   'Snack': 'स्नैक', 'Protein': 'प्रोटीन', 'Drink': 'पेय पदार्थ', 'Alcoholic Beverage': 'शराब',
   // v7
-  '{n} left of {goal}': '{goal} में से {n} बाक़ी', '{n} over {goal}': '{goal} से {n} ज़्यादा', 'Daily target': 'रोज़ का लक्ष्य',
+  'Daily target': 'रोज़ का लक्ष्य',
   'how much you plan to eat in a day': 'आप दिन में कितना खाना चाहते हैं', 'Off': 'बंद',
   'How much you plan to eat in a day (kcal). Clear it to turn the target off.': 'आप दिन में कितना खाना चाहते हैं (kcal)। लक्ष्य बंद करने के लिए साफ़ करें।',
   'A whole number from 500 to 10,000, please.': 'कृपया 500 से 10,000 के बीच पूरी संख्या लिखें।',
@@ -456,6 +496,16 @@ STRINGS.hi = {
 
 // 中文（简体）
 STRINGS.zh = {
+  // v7b
+  "{e} of {goal} · {n} left": "{e} / {goal} · 还剩 {n}",
+  "{e} of {goal} · {n} over": "{e} / {goal} · 超出 {n}",
+  "Weekly goal": "每周目标",
+  "{n}-day goal": "{n} 天目标",
+  "{e} of {total} kcal": "{e} / {total} kcal",
+  "{n} under": "低于 {n}",
+  "{n} over": "超出 {n}",
+  "No days logged in this range.": "此范围内没有记录的日子。",
+  "{d} logged days × {g} kcal. Days with nothing logged don’t count.": "{d} 个记录日 × {g} kcal。没有记录的日子不计入。",
   'Open menu': '打开菜单', 'Today': '今天', 'Yesterday': '昨天', 'Progress': '进展',
   'Share with Gemini': '分享给 Gemini', 'No backup in 30+ days': '已超过 30 天没有备份',
   'Back up now': '立即备份', 'Update': '更新', 'Dismiss': '关闭',
@@ -536,7 +586,7 @@ STRINGS.zh = {
   'Cocktails & spirits': '鸡尾酒和烈酒', 'Shake & supplement': '蛋白饮和补剂', 'Sauce & extras': '酱料和配料',
   'Snack': '零食', 'Protein': '蛋白质', 'Drink': '饮料', 'Alcoholic Beverage': '酒精饮料',
   // v7
-  '{n} left of {goal}': '还剩 {n} / {goal}', '{n} over {goal}': '超出 {n} / {goal}', 'Daily target': '每日目标',
+  'Daily target': '每日目标',
   'how much you plan to eat in a day': '你计划每天摄入多少', 'Off': '关闭',
   'How much you plan to eat in a day (kcal). Clear it to turn the target off.': '你计划每天摄入多少（kcal）。清除即可关闭目标。',
   'A whole number from 500 to 10,000, please.': '请输入 500 到 10,000 之间的整数。',

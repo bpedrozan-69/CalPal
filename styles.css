@@ -662,3 +662,12 @@ h2 { font-family: var(--round); font-size: 20px; margin: 0; font-weight: 700; }
   border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: inherit; text-align: left;
 }
 .search-row .row-text { flex: 1; min-width: 0; }
+
+/* ---------- v7b: target over the range (Progress) ---------- */
+.target-card { padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.target-card[hidden] { display: none; }
+.target-head { display: flex; align-items: baseline; justify-content: space-between; }
+.target-pct { font-family: var(--round); font-size: 22px; font-weight: 700; }
+.target-pct.warn { color: var(--warn); }
+.meter.big { flex: none; height: 8px; border-radius: 4px; }
+.meter.big .meter-fill { border-radius: 4px; }
